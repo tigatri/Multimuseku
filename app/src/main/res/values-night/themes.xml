@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MuseMulti" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/canvas_bg</item>
+        <item name="android:statusBarColor">@color/canvas_bg</item>
+        <item name="android:navigationBarColor">@color/nav_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <color name="canvas_bg">#0E1013</color>
+    <color name="nav_dark">#16181D</color>
+</resources>
