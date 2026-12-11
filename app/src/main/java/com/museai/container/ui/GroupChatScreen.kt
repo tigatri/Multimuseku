@@ -31,11 +31,14 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +83,7 @@ fun GroupChatPage(
     runningGroupIds: Set<String>,
     memberPhases: Map<String, GroupChatEngine.MemberPhase>,
     onCreateGroup: (String, List<String>) -> Unit,
-    onRenameGroup: (ChatGroup, String) -> Unit,
+    onUpdateGroup: (ChatGroup, String, List<String>) -> Unit,
     onDeleteGroup: (ChatGroup) -> Unit,
     onSendMessage: (ChatGroup, String) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
@@ -89,6 +92,7 @@ fun GroupChatPage(
     var openGroupId by remember { mutableStateOf<String?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var renamingGroup by remember { mutableStateOf<ChatGroup?>(null) }
+    var editingMembersGroup by remember { mutableStateOf<ChatGroup?>(null) }
     var deletingGroup by remember { mutableStateOf<ChatGroup?>(null) }
 
     val openGroup = groups.firstOrNull { it.id == openGroupId }
@@ -101,6 +105,9 @@ fun GroupChatPage(
             isRunning = openGroup.id in runningGroupIds,
             memberPhases = memberPhases,
             onBack = { openGroupId = null },
+            onEditMembers = { editingMembersGroup = openGroup },
+            onRenameGroup = { renamingGroup = openGroup },
+            onDeleteGroup = { deletingGroup = openGroup },
             onSendMessage = { text -> onSendMessage(openGroup, text) },
             onOpenAccount = onOpenAccount,
             modifier = modifier
@@ -285,15 +292,32 @@ fun GroupChatPage(
 
     renamingGroup?.let { group ->
         GroupEditorDialog(
-            title = "Ubah Grup",
+            title = "Ubah nama grup",
             initialName = group.name,
             accounts = accounts,
             initialMemberIds = group.memberAccountIds.toSet(),
             confirmLabel = "Simpan",
+            showMembers = false,
             onDismiss = { renamingGroup = null },
-            onConfirm = { name, _ ->
+            onConfirm = { name, memberIds ->
                 renamingGroup = null
-                onRenameGroup(group, name)
+                onUpdateGroup(group, name, memberIds)
+            }
+        )
+    }
+
+    editingMembersGroup?.let { group ->
+        GroupEditorDialog(
+            title = "Edit anggota",
+            initialName = group.name,
+            accounts = accounts,
+            initialMemberIds = group.memberAccountIds.toSet(),
+            confirmLabel = "Simpan",
+            showNameField = false,
+            onDismiss = { editingMembersGroup = null },
+            onConfirm = { name, memberIds ->
+                editingMembersGroup = null
+                onUpdateGroup(group, name, memberIds)
             }
         )
     }
@@ -327,19 +351,20 @@ private fun GroupEditorDialog(
     accounts: List<MuseAccount>,
     initialMemberIds: Set<String>,
     confirmLabel: String,
+    showNameField: Boolean = true,
+    showMembers: Boolean = true,
     onDismiss: () -> Unit,
     onConfirm: (String, List<String>) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var selectedIds by remember { mutableStateOf(initialMemberIds) }
-    val isEdit = initialName.isNotEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                if (showNameField) OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Nama grup") },
@@ -354,7 +379,7 @@ private fun GroupEditorDialog(
                         unfocusedLabelColor = MuseColors.TextMuted
                     )
                 )
-                if (!isEdit) {
+                if (showMembers) {
                     Text(
                         text = "Pilih akun anggota",
                         style = MaterialTheme.typography.labelLarge
@@ -402,13 +427,20 @@ private fun GroupEditorDialog(
                             )
                         }
                     }
+                    if (selectedIds.isEmpty() && accounts.isNotEmpty()) {
+                        Text(
+                            text = "Pilih minimal satu anggota untuk grup ini.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MuseColors.StatusDangerText
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(name.trim(), selectedIds.toList()) },
-                enabled = name.isNotBlank() && (isEdit || selectedIds.isNotEmpty())
+                enabled = name.isNotBlank() && (!showMembers || selectedIds.isNotEmpty())
             ) { Text(confirmLabel, color = MuseColors.AccentText) }
         },
         dismissButton = {
@@ -428,6 +460,9 @@ private fun GroupChatRoom(
     isRunning: Boolean,
     memberPhases: Map<String, GroupChatEngine.MemberPhase>,
     onBack: () -> Unit,
+    onEditMembers: () -> Unit,
+    onRenameGroup: () -> Unit,
+    onDeleteGroup: () -> Unit,
     onSendMessage: (String) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     modifier: Modifier = Modifier
@@ -487,7 +522,64 @@ private fun GroupChatRoom(
                     strokeWidth = 2.dp,
                     color = MuseColors.Accent
                 )
-                Spacer(Modifier.width(12.dp))
+            }
+            var roomMenuExpanded by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { roomMenuExpanded = true }) {
+                    Icon(
+                        Icons.Rounded.MoreVert,
+                        contentDescription = "Menu grup",
+                        tint = MuseColors.TextPrimary
+                    )
+                }
+                DropdownMenu(
+                    expanded = roomMenuExpanded,
+                    onDismissRequest = { roomMenuExpanded = false },
+                    containerColor = MuseColors.SurfaceWhite
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Edit anggota", color = MuseColors.TextPrimary) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Groups,
+                                contentDescription = null,
+                                tint = MuseColors.Accent
+                            )
+                        },
+                        onClick = {
+                            roomMenuExpanded = false
+                            onEditMembers()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Ubah nama grup", color = MuseColors.TextPrimary) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Edit,
+                                contentDescription = null,
+                                tint = MuseColors.Accent
+                            )
+                        },
+                        onClick = {
+                            roomMenuExpanded = false
+                            onRenameGroup()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Hapus grup", color = MuseColors.StatusDangerText) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = MuseColors.StatusDanger
+                            )
+                        },
+                        onClick = {
+                            roomMenuExpanded = false
+                            onDeleteGroup()
+                        }
+                    )
+                }
             }
         }
 

@@ -4,7 +4,11 @@ import android.annotation.SuppressLint
 import androidx.annotation.RequiresApi
 import android.app.DownloadManager
 import android.content.ContentValues
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Color
+import android.widget.FrameLayout
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -84,16 +88,190 @@ class MuseWebViewManager {
         scheduledTasksCallbacks[accountId] = onScheduledTasksUpdated
     }
 
-    fun triggerWebAction(accountId: String, testId: String): Boolean {
+    /**
+     * Pintasan menu muse.ai (Chats/Search/Settings) dari toolbar aplikasi.
+     * Penanda elemen halaman bisa berubah sewaktu-waktu, jadi pencarian
+     * berlapis: data-testid persis, lalu aria-label/title, lalu teks tombol
+     * yang terlihat di area navigasi. Bila tidak ketemu, pengguna diberi
+     * tahu lewat toast, tidak diam saja.
+     */
+    fun triggerWebAction(accountId: String, action: String): Boolean {
         val webView = cachedWebViews[accountId] ?: return false
-        val safeId = JSONObject.quote(testId)
-        webView.post {
-            webView.evaluateJavascript(
-                "(function(){var el=document.querySelector('[data-testid='+$safeId+']');if(el){el.click();return true;}return false;})()",
-                null
+        val spec = when (action) {
+            "chats" -> Triple(
+                listOf("hatch-chat-switcher-trigger"),
+                listOf("chats", "chat", "obrolan", "percakapan", "daftar chat", "riwayat chat"),
+                "Chats"
             )
+            "search" -> Triple(
+                listOf("hatch-nav-search"),
+                listOf("search", "cari", "pencarian", "search chats", "cari chat"),
+                "Search"
+            )
+            "settings" -> Triple(
+                listOf("hatch-dock-more"),
+                listOf(
+                    "settings", "pengaturan", "more", "lainnya", "menu",
+                    "account settings", "pengaturan akun"
+                ),
+                "Settings"
+            )
+            // Kompatibilitas: pemanggil lama mengirim data-testid langsung.
+            else -> Triple(listOf(action), emptyList(), action)
+        }
+        val testIdsJson = org.json.JSONArray(spec.first).toString()
+        val labelsJson = org.json.JSONArray(spec.second).toString()
+        val js = """
+            (function(testIds, labels) {
+              function visible(el) {
+                if (!el || el.disabled) return false;
+                var r = el.getBoundingClientRect();
+                if (r.width < 4 || r.height < 4) return false;
+                var st = window.getComputedStyle(el);
+                return st.display !== 'none' && st.visibility !== 'hidden' &&
+                  st.opacity !== '0';
+              }
+              function clickable(el) {
+                return el.closest('button, a, [role="button"], [role="tab"], [role="menuitem"]') || el;
+              }
+              function tryClick(el) {
+                if (!visible(el)) return false;
+                var target = clickable(el);
+                if (!visible(target)) target = el;
+                try { target.scrollIntoView({block: 'nearest'}); } catch (e) {}
+                target.click();
+                return true;
+              }
+              var i, j, els;
+              // 1) data-testid persis (penanda lama)
+              for (i = 0; i < testIds.length; i++) {
+                els = document.querySelectorAll('[data-testid="' + testIds[i] + '"]');
+                for (j = 0; j < els.length; j++) if (tryClick(els[j])) return true;
+              }
+              // 2) aria-label / title sama persis, lalu mengandung kata kunci
+              var labelled = document.querySelectorAll(
+                'button[aria-label], a[aria-label], [role="button"][aria-label], ' +
+                'button[title], a[title], [role="button"][title]'
+              );
+              for (i = 0; i < labels.length; i++) {
+                for (j = 0; j < labelled.length; j++) {
+                  var lab = (labelled[j].getAttribute('aria-label') ||
+                    labelled[j].getAttribute('title') || '').trim().toLowerCase();
+                  if (lab === labels[i] && tryClick(labelled[j])) return true;
+                }
+              }
+              for (i = 0; i < labels.length; i++) {
+                for (j = 0; j < labelled.length; j++) {
+                  var lab2 = (labelled[j].getAttribute('aria-label') ||
+                    labelled[j].getAttribute('title') || '').trim().toLowerCase();
+                  if (lab2 && lab2.indexOf(labels[i]) >= 0 && tryClick(labelled[j])) return true;
+                }
+              }
+              // 3) data-testid mengandung kata kunci
+              var withTestId = document.querySelectorAll('[data-testid]');
+              for (i = 0; i < labels.length; i++) {
+                var key = labels[i].replace(/\s+/g, '-');
+                for (j = 0; j < withTestId.length; j++) {
+                  var tid = (withTestId[j].getAttribute('data-testid') || '').toLowerCase();
+                  if (tid.indexOf(key) >= 0 && tryClick(withTestId[j])) return true;
+                }
+              }
+              // 4) teks tombol terlihat di area navigasi/header/dock
+              var navs = document.querySelectorAll(
+                'nav, header, aside, footer, [role="navigation"], [role="tablist"]'
+              );
+              for (i = 0; i < labels.length; i++) {
+                for (j = 0; j < navs.length; j++) {
+                  var btns = navs[j].querySelectorAll(
+                    'button, a, [role="button"], [role="tab"], [role="menuitem"]'
+                  );
+                  for (var k = 0; k < btns.length; k++) {
+                    var txt = (btns[k].innerText || btns[k].textContent || '')
+                      .trim().toLowerCase();
+                    if (txt === labels[i] && tryClick(btns[k])) return true;
+                  }
+                }
+              }
+              return false;
+            })($testIdsJson, $labelsJson)
+        """.trimIndent()
+        webView.post {
+            webView.evaluateJavascript(js) { result ->
+                if (result != "true") {
+                    Toast.makeText(
+                        webView.context,
+                        "Menu ${spec.third} tidak ditemukan di halaman. " +
+                            "Buka manual dari menu muse.ai.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
         }
         return true
+    }
+
+    // --- Video layar penuh (WebChromeClient custom view) ---
+    private var fullscreenContainer: FrameLayout? = null
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private var fullscreenWebView: WebView? = null
+
+    private fun findActivity(context: Context): Activity? {
+        var ctx: Context? = context
+        while (ctx is ContextWrapper) {
+            if (ctx is Activity) return ctx
+            ctx = ctx.baseContext
+        }
+        return ctx as? Activity
+    }
+
+    private fun showFullscreenVideo(
+        context: Context,
+        webView: WebView,
+        view: View,
+        callback: WebChromeClient.CustomViewCallback?
+    ) {
+        val activity = findActivity(context)
+        if (activity == null) {
+            callback?.onCustomViewHidden()
+            return
+        }
+        hideFullscreenVideo()
+        val decor = activity.window.decorView as? ViewGroup
+        if (decor == null) {
+            callback?.onCustomViewHidden()
+            return
+        }
+        val container = FrameLayout(activity).apply {
+            setBackgroundColor(Color.BLACK)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            addView(
+                view,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        decor.addView(container)
+        fullscreenContainer = container
+        fullscreenCallback = callback
+        fullscreenWebView = webView
+        webView.visibility = View.INVISIBLE
+    }
+
+    private fun hideFullscreenVideo() {
+        val container = fullscreenContainer ?: return
+        (container.parent as? ViewGroup)?.removeView(container)
+        container.removeAllViews()
+        fullscreenContainer = null
+        fullscreenWebView?.visibility = View.VISIBLE
+        fullscreenWebView = null
+        val callback = fullscreenCallback
+        fullscreenCallback = null
+        runCatching { callback?.onCustomViewHidden() }
     }
 
     val isMultiProfileSupported: Boolean
@@ -169,6 +347,9 @@ class MuseWebViewManager {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             setBackgroundColor(0xFF060A07.toInt())
+            // Akselerasi hardware untuk pemutar video/audio WebView
+            // (manifest juga hardwareAccelerated=true).
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             isVerticalScrollBarEnabled = true
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -191,8 +372,15 @@ class MuseWebViewManager {
                 cacheMode = WebSettings.LOAD_DEFAULT
                 allowFileAccess = true
                 allowContentAccess = true
+                // Pemutar video/audio di halaman: boleh putar tanpa
+                // gestur tambahan, gambar dimuat otomatis.
                 mediaPlaybackRequiresUserGesture = false
+                loadsImagesAutomatically = true
+                blockNetworkImage = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    safeBrowsingEnabled = true
+                }
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 setSupportZoom(true)
@@ -252,6 +440,23 @@ class MuseWebViewManager {
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     progressCallbacks[account.id]?.invoke(newProgress)
+                }
+
+                // Video layar penuh: tampilkan custom view di atas
+                // jendela aplikasi, sembunyikan lagi saat selesai.
+                override fun onShowCustomView(
+                    view: View?,
+                    callback: CustomViewCallback?
+                ) {
+                    if (view == null) {
+                        callback?.onCustomViewHidden()
+                        return
+                    }
+                    showFullscreenVideo(context, this@apply, view, callback)
+                }
+
+                override fun onHideCustomView() {
+                    hideFullscreenVideo()
                 }
 
                 override fun onCreateWindow(

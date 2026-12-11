@@ -1,6 +1,12 @@
 package com.museai.container.ui
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -88,6 +94,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -119,6 +126,21 @@ private fun cardGradientColors(accentId: String): Pair<Color, Color> = when (Acc
     AccentPreset.YELLOW -> Color(0xFF2B303B) to Color(0xFF555E70)    // Slate-Charcoal (reference back card)
 }
 
+/** Hormati pengaturan "kurangi animasi" sistem (skala animator 0). */
+@Composable
+private fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
+}
+
 @Composable
 fun AccountSwitcherScreen(
     accounts: List<MuseAccount>,
@@ -141,7 +163,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "1.6.0",
+    installedVersion: String = "1.7.0",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -165,7 +187,7 @@ fun AccountSwitcherScreen(
     runningGroupIds: Set<String> = emptySet(),
     groupMemberPhases: Map<String, GroupChatEngine.MemberPhase> = emptyMap(),
     onCreateGroup: (String, List<String>) -> Unit = { _, _ -> },
-    onRenameGroup: (ChatGroup, String) -> Unit = { _, _ -> },
+    onUpdateGroup: (ChatGroup, String, List<String>) -> Unit = { _, _, _ -> },
     onDeleteGroup: (ChatGroup) -> Unit = {},
     onSendGroupMessage: (ChatGroup, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
@@ -185,10 +207,18 @@ fun AccountSwitcherScreen(
 
     MonitorCanvasBackground(modifier = modifier) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Crossfade(
+            val reducedMotion = rememberReducedMotion()
+            val tabAnimMs = if (reducedMotion) 0 else 250
+            AnimatedContent(
                 targetState = selectedHomeTab,
-                animationSpec = tween(durationMillis = 150),
-                label = "home_tab_crossfade"
+                transitionSpec = {
+                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                    (slideInHorizontally(tween(tabAnimMs)) { it / 14 * dir } +
+                        fadeIn(tween(tabAnimMs))) togetherWith
+                        (slideOutHorizontally(tween(tabAnimMs)) { -it / 14 * dir } +
+                            fadeOut(tween(tabAnimMs)))
+                },
+                label = "home_tab_transition"
             ) { tab ->
                 when (tab) {
                     HomeTab.ACCOUNTS -> AccountsPage(
@@ -213,7 +243,7 @@ fun AccountSwitcherScreen(
                         runningGroupIds = runningGroupIds,
                         memberPhases = groupMemberPhases,
                         onCreateGroup = onCreateGroup,
-                        onRenameGroup = onRenameGroup,
+                        onUpdateGroup = onUpdateGroup,
                         onDeleteGroup = onDeleteGroup,
                         onSendMessage = onSendGroupMessage,
                         onOpenAccount = onOpenAccount
@@ -431,7 +461,7 @@ private fun AccountsPage(
                         modifier = Modifier.weight(1f)
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_muse_mascots),
+                            painter = painterResource(id = R.drawable.ic_lulumuse),
                             contentDescription = "3 Maskot Muse Berjubah Perang",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
@@ -441,7 +471,7 @@ private fun AccountsPage(
 
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Muse Multi",
+                                text = "Lulumuse",
                                 style = MaterialTheme.typography.headlineSmall.copy(fontSize = 21.sp),
                                 color = MuseColors.TextPrimary,
                                 maxLines = 1,
@@ -1617,10 +1647,18 @@ private fun MonitorTabsPage(
             )
         }
         Box(modifier = Modifier.weight(1f)) {
-            Crossfade(
+            val reducedMotion = rememberReducedMotion()
+            val tabAnimMs = if (reducedMotion) 0 else 250
+            AnimatedContent(
                 targetState = sessionsSelected,
-                animationSpec = tween(durationMillis = 150),
-                label = "monitor_tab_crossfade"
+                transitionSpec = {
+                    val dir = if (targetState) 1 else -1
+                    (slideInHorizontally(tween(tabAnimMs)) { it / 14 * dir } +
+                        fadeIn(tween(tabAnimMs))) togetherWith
+                        (slideOutHorizontally(tween(tabAnimMs)) { -it / 14 * dir } +
+                            fadeOut(tween(tabAnimMs)))
+                },
+                label = "monitor_tab_transition"
             ) { showSessions ->
                 if (showSessions) {
                     SessionsPage(
@@ -1758,6 +1796,12 @@ private fun BottomNavIconItem(
     onClick: () -> Unit
 ) {
     val tint = if (selected) MuseColors.NavIconActive else MuseColors.NavIconInactive
+    val reducedMotion = rememberReducedMotion()
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.18f else 1f,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 220),
+        label = "nav_icon_scale"
+    )
     Box(
         modifier = Modifier
             .size(48.dp)
@@ -1774,7 +1818,12 @@ private fun BottomNavIconItem(
                     imageVector = icon,
                     contentDescription = label,
                     tint = tint,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        }
                 )
                 if (badgeCount > 0) {
                     Box(

@@ -15,6 +15,7 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
 
 class TelemetryCollector(private val context: Context) {
 
@@ -76,7 +77,7 @@ class TelemetryCollector(private val context: Context) {
                 connectTimeout = 4500
                 readTimeout = 4500
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "MuseMultiContainer/1.0")
+                setRequestProperty("User-Agent", "LulumuseContainer/1.0")
             }
             try {
                 val code = conn.responseCode
@@ -86,7 +87,7 @@ class TelemetryCollector(private val context: Context) {
                         connectTimeout = 4500
                         readTimeout = 4500
                         instanceFollowRedirects = true
-                        setRequestProperty("User-Agent", "MuseMultiContainer/1.0")
+                        setRequestProperty("User-Agent", "LulumuseContainer/1.0")
                         setRequestProperty("Range", "bytes=0-0")
                     }
                     try {
@@ -114,6 +115,67 @@ class TelemetryCollector(private val context: Context) {
             lastUpdatedText = formatNow()
         )
     }
+
+    // Cache info IP 5 menit agar refresh beruntun tidak menghantam layanan.
+    private var ipCacheAtMs: Long = 0L
+    private var ipCache: HomeTelemetry? = null
+
+    /**
+     * Info IP publik + lokasi kota/negara + ISP dari ipapi.co (HTTPS,
+     * tanpa kunci). Hanya dipanggil saat halaman Monitor dibuka atau
+     * di-refresh; hasilnya hanya ditampilkan, tidak dikirim ke mana pun.
+     */
+    suspend fun fetchIpInfo(current: HomeTelemetry): HomeTelemetry =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            ipCache?.let { cached ->
+                if (now - ipCacheAtMs < 5 * 60 * 1000L && cached.publicIp != null) {
+                    return@withContext current.copy(
+                        publicIp = cached.publicIp,
+                        ipLocationText = cached.ipLocationText,
+                        ipIspText = cached.ipIspText,
+                        ipLookupFailed = false
+                    )
+                }
+            }
+            val result = runCatching {
+                val conn = (URL("https://ipapi.co/json/").openConnection()
+                    as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("User-Agent", "LulumuseContainer/1.0")
+                }
+                try {
+                    if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(body)
+                    val ip = json.optString("ip").takeIf { it.isNotBlank() }
+                        ?: error("IP kosong")
+                    val city = json.optString("city").takeIf { it.isNotBlank() }
+                    val region = json.optString("region").takeIf { it.isNotBlank() }
+                    val country = json.optString("country_name").takeIf { it.isNotBlank() }
+                    val org = json.optString("org").takeIf { it.isNotBlank() }
+                    val location = listOfNotNull(city, region, country)
+                        .distinct().joinToString(", ").takeIf { it.isNotBlank() }
+                    current.copy(
+                        publicIp = ip,
+                        ipLocationText = location,
+                        ipIspText = org,
+                        ipLookupFailed = false
+                    )
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrElse {
+                current.copy(ipLookupFailed = true)
+            }
+            if (result.publicIp != null) {
+                ipCache = result
+                ipCacheAtMs = now
+            }
+            result
+        }
 
     private fun calculateAppWebDataSize(): Long {
         val dataDir = context.applicationInfo.dataDir?.let(::File)

@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="app/src/main/res/drawable-nodpi/ic_muse_mascots.png" width="190" alt="Muse Multi Mascots" />
+  <img src="app/src/main/res/drawable-nodpi/ic_lulumuse.png" width="190" alt="Lulumuse" />
 
-  <h1>Muse Multi</h1>
+  <h1>Lulumuse</h1>
 
   <p>
     <strong>Container multi-akun Android untuk muse.ai dengan isolasi sesi penuh dan tampilan kartu geser.</strong>
@@ -13,7 +13,7 @@
 
   <p>
     <a href="https://github.com/tigatri/Multimuseku/releases/latest">
-      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.6.0_%E2%80%A2_~16_MB-2D7FF9?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.6.0" />
+      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.7.0_%E2%80%A2_~16_MB-2D7FF9?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.7.0" />
     </a>
     &nbsp;
     <a href="https://github.com/tigatri/Multimuseku/releases/latest">
@@ -47,9 +47,9 @@ Unduh file installer langsung tanpa perlu build ulang:
 - **Semua Rilis & Catatan Perubahan**: [GitHub Releases](https://github.com/tigatri/Multimuseku/releases)
 
 ### Langkah Pemasangan
-1. Unduh file **`MuseMulti-v1.6.0.apk`** di perangkat Android (minimal Android 8.0 / API 26).
+1. Unduh file **`Lulumuse-v1.7.0.apk`** di perangkat Android (minimal Android 8.0 / API 26).
 2. Buka file APK lalu izinkan pemasangan dari sumber tidak dikenal jika diminta sistem.
-3. Jalankan **Muse Multi**, buat kartu akun baru, dan login ke `https://muse.ai` pada masing-masing profil.
+3. Jalankan **Lulumuse**, buat kartu akun baru, dan login ke `https://muse.ai` pada masing-masing profil.
 
 ---
 
@@ -62,6 +62,8 @@ Unduh file installer langsung tanpa perlu build ulang:
 - **Toolbar Navigasi di Atas WebView**: Tombol **Home**, dropdown **Ganti Akun** cepat (beserta avatar dan sisa kuota), **Sync Kuota**, **Reload**, serta pintasan **Chats**, **Search**, dan **Settings** tanpa menutupi layar chat.
 - **Badge Pesan Masuk Dalam Aplikasi**: Tab akun yang aktif di RAM tetap memantau balasan baru di latar belakang dan menyalakan ikon pesan merah di kartu akun, grid mini, bottom bar, serta dropdown toolbar. Begitu akun dibuka, badge otomatis hilang.
 - **Auto-Update dari GitHub Releases**: Otomatis memeriksa rilis terbaru dari repo GitHub saat aplikasi dibuka, menampilkan banner & popup catatan rilis, mengunduh APK dengan progress bar, dan membuka installer Android langsung dari dalam aplikasi.
+- **Grup Chat Multi-Akun**: Buat grup berisi beberapa akun, kirim satu pesan ke semua anggota (atau sebut @nama akun), balasan tiap akun tampil di satu linimasa. Anggota bisa ditambah/dihapus lewat menu Edit anggota tanpa menghapus riwayat.
+- **Unduhan & Mode Gelap**: File dari WebView (termasuk blob) tersimpan ke folder Unduhan; mode tampilan Sistem/Terang/Gelap.
 - **Monitor & Manajemen Sesi**: Pantau waktu respon `muse.ai`, pemakaian RAM perangkat, heap aplikasi, grafik aktivitas 7 hari, status kuota semua akun dengan tombol `Sync` / `Buka`, serta tombol **Bebaskan** untuk melegakan memori WebView tanpa menghapus login.
 
 ---
@@ -98,7 +100,7 @@ Unduh file installer langsung tanpa perlu build ulang:
 
 ## English Guide
 
-**Muse Multi** is a native Android container (`Kotlin` + `Jetpack Compose` + `androidx.webkit` `ProfileStore`) for running multiple isolated `https://muse.ai` accounts on a single device.
+**Lulumuse** is a native Android container (`Kotlin` + `Jetpack Compose` + `androidx.webkit` `ProfileStore`) for running multiple isolated `https://muse.ai` accounts on a single device.
 
 - **Direct Download**: Grab the latest APK from [Releases](https://github.com/tigatri/Multimuseku/releases/latest) (`Android 8.0+ / API 26+`).
 - **Isolated Profiles**: Every account keeps separate cookies, localStorage, and WebView data.

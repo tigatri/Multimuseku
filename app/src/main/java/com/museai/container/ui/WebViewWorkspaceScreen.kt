@@ -4,7 +4,11 @@ import android.content.Context
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,11 +40,15 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +58,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
+import com.museai.container.R
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +83,17 @@ fun WebViewWorkspaceScreen(
     modifier: Modifier = Modifier
 ) {
     var loadProgress by remember(activeAccount.id) { mutableIntStateOf(0) }
+    // Overlay loading: tampil sampai halaman pertama selesai dimuat,
+    // supaya akun baru tidak terlihat blank hitam.
+    var firstLoadDone by remember(activeAccount.id) { mutableStateOf(false) }
+    var loadStalled by remember(activeAccount.id) { mutableStateOf(false) }
+    LaunchedEffect(activeAccount.id, firstLoadDone) {
+        if (!firstLoadDone) {
+            loadStalled = false
+            delay(25_000L)
+            if (!firstLoadDone) loadStalled = true
+        }
+    }
     var currentWebView by remember(activeAccount.id) { mutableStateOf<WebView?>(null) }
     var switcherMenuExpanded by remember(activeAccount.id) { mutableStateOf(false) }
     var moreMenuExpanded by remember(activeAccount.id) { mutableStateOf(false) }
@@ -318,7 +343,7 @@ fun WebViewWorkspaceScreen(
                         },
                         onClick = {
                             moreMenuExpanded = false
-                            latestOnWebAction("hatch-chat-switcher-trigger")
+                            latestOnWebAction("chats")
                         }
                     )
                     DropdownMenuItem(
@@ -332,7 +357,7 @@ fun WebViewWorkspaceScreen(
                         },
                         onClick = {
                             moreMenuExpanded = false
-                            latestOnWebAction("hatch-nav-search")
+                            latestOnWebAction("search")
                         }
                     )
                     DropdownMenuItem(
@@ -346,7 +371,7 @@ fun WebViewWorkspaceScreen(
                         },
                         onClick = {
                             moreMenuExpanded = false
-                            latestOnWebAction("hatch-dock-more")
+                            latestOnWebAction("settings")
                         }
                     )
                 }
@@ -378,9 +403,14 @@ fun WebViewWorkspaceScreen(
                     factory = { ctx ->
                         webViewFactory(ctx, activeAccount) { newProgress ->
                             loadProgress = newProgress
+                            if (newProgress >= 100) firstLoadDone = true
                         }.apply {
                             if (url.isNullOrBlank() || url == "about:blank") {
                                 loadUrl(activeAccount.targetUrl)
+                            } else if (progress >= 100) {
+                                // WebView hangat yang halamannya sudah termuat
+                                loadProgress = 100
+                                firstLoadDone = true
                             }
                             currentWebView = this
                         }
@@ -397,6 +427,101 @@ fun WebViewWorkspaceScreen(
                     }
                 )
             }
+
+            LoadingOverlay(
+                visible = !firstLoadDone,
+                accountLabel = activeAccount.label,
+                loadProgress = loadProgress,
+                loadStalled = loadStalled,
+                onReload = {
+                    loadStalled = false
+                    loadProgress = 0
+                    currentWebView?.reload()
+                }
+            )
         }
     }
+}
+
+@Composable
+private fun LoadingOverlay(
+    visible: Boolean,
+    accountLabel: String,
+    loadProgress: Int,
+    loadStalled: Boolean,
+    onReload: () -> Unit
+) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MuseColors.SurfaceWhite),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_lulumuse),
+                        contentDescription = "Lulumuse",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(84.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = "Lulumuse",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MuseColors.TextPrimary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Memuat muse.ai…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MuseColors.TextSecondary
+                    )
+                    Text(
+                        text = "Menyiapkan sesi $accountLabel",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = MuseColors.TextMuted
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    CircularProgressIndicator(color = MuseColors.Accent)
+                    Spacer(Modifier.height(16.dp))
+                    LinearProgressIndicator(
+                        progress = { (loadProgress.coerceIn(0, 100)) / 100f },
+                        modifier = Modifier
+                            .width(180.dp)
+                            .height(4.dp)
+                            .clip(CircleShape),
+                        color = MuseColors.Accent,
+                        trackColor = MuseColors.SurfaceMuted
+                    )
+                    if (loadStalled) {
+                        Spacer(Modifier.height(20.dp))
+                        Text(
+                            text = "Halaman lama dimuat. Periksa koneksi, lalu coba lagi.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MuseColors.TextSecondary
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = onReload,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MuseColors.Accent,
+                                contentColor = MuseColors.InkOnAccent
+                            ),
+                            shape = CircleShape
+                        ) {
+                            Text("Muat ulang")
+                        }
+                    }
+                }
+            }
 }

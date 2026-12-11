@@ -131,5 +131,10 @@ data class HomeTelemetry(
     val museLatencyMs: Long? = null,
     val museHttpStatus: Int? = null,
     val isProbing: Boolean = false,
-    val lastUpdatedText: String = "-"
+    val lastUpdatedText: String = "-",
+    // Info IP publik (diambil hanya saat Monitor dibuka/di-refresh)
+    val publicIp: String? = null,
+    val ipLocationText: String? = null,
+    val ipIspText: String? = null,
+    val ipLookupFailed: Boolean = false
 )

@@ -104,6 +104,27 @@ fun MonitorPage(
                             )
                         }
 
+                        // Hasil ping berwarna: hijau bagus (<200 ms),
+                        // oranye sedang (200-500 ms), merah lambat/gagal.
+                        val latency = telemetry.museLatencyMs
+                        val pingColor = when {
+                            telemetry.isProbing -> MuseColors.TextMuted
+                            telemetry.museOnline == false -> MuseColors.StatusDangerText
+                            telemetry.museOnline == true && latency != null && latency < 200 ->
+                                MuseColors.StatusLiveText
+                            telemetry.museOnline == true && latency != null && latency <= 500 ->
+                                Color(0xFFB87314)
+                            telemetry.museOnline == true -> MuseColors.StatusDangerText
+                            else -> MuseColors.TextPrimary
+                        }
+                        val pingStatus = when {
+                            telemetry.isProbing -> "Menguji…"
+                            telemetry.museOnline == false -> "Gagal / offline"
+                            telemetry.museOnline == true && latency != null && latency < 200 -> "Bagus"
+                            telemetry.museOnline == true && latency != null && latency <= 500 -> "Sedang"
+                            telemetry.museOnline == true -> "Lambat"
+                            else -> null
+                        }
                         Row(
                             verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -116,14 +137,21 @@ fun MonitorPage(
                             }
                             val primaryUnit = when {
                                 telemetry.isProbing -> "uji koneksi"
-                                telemetry.museOnline == true -> "ms muse.ai"
+                                telemetry.museOnline == true -> "ms ping muse.ai"
                                 telemetry.museOnline == false -> "muse.ai offline"
                                 else -> "MB heap"
                             }
+                            Box(
+                                modifier = Modifier
+                                    .padding(bottom = 12.dp)
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(pingColor)
+                            )
                             Text(
                                 text = primaryMetric,
                                 style = MaterialTheme.typography.displaySmall.copy(fontSize = 36.sp),
-                                color = if (telemetry.museOnline == false) MuseColors.StatusDanger else MuseColors.TextPrimary
+                                color = pingColor
                             )
                             Text(
                                 text = primaryUnit,
@@ -131,6 +159,65 @@ fun MonitorPage(
                                 color = MuseColors.TextSecondary,
                                 modifier = Modifier.padding(bottom = 5.dp)
                             )
+                            if (pingStatus != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = pingColor.copy(alpha = 0.14f),
+                                    modifier = Modifier.padding(bottom = 5.dp)
+                                ) {
+                                    Text(
+                                        text = pingStatus,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = pingColor,
+                                        modifier = Modifier.padding(
+                                            horizontal = 10.dp, vertical = 4.dp
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        // Info IP publik di bawah ping
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "IP publik",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                color = MuseColors.TextMuted
+                            )
+                            when {
+                                telemetry.publicIp != null -> {
+                                    Text(
+                                        text = telemetry.publicIp,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = MuseColors.TextPrimary
+                                    )
+                                    val placeLine = listOfNotNull(
+                                        telemetry.ipLocationText,
+                                        telemetry.ipIspText
+                                    ).joinToString(" · ")
+                                    if (placeLine.isNotBlank()) {
+                                        Text(
+                                            text = placeLine,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MuseColors.TextSecondary
+                                        )
+                                    }
+                                }
+                                telemetry.ipLookupFailed -> Text(
+                                    text = "Info IP tidak tersedia (offline?)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MuseColors.TextSecondary
+                                )
+                                else -> Text(
+                                    text = "Memuat info IP…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MuseColors.TextSecondary
+                                )
+                            }
                         }
 
                         Row(
@@ -515,7 +602,7 @@ private fun CapsuleBarChart(dailyActivity: List<DailyActivityPoint>) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(132.dp)
+                        .height(80.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(MuseColors.SurfaceSoft),
                     contentAlignment = Alignment.BottomCenter

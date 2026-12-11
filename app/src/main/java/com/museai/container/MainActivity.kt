@@ -177,7 +177,12 @@ class MainActivity : ComponentActivity() {
                     configureSystemBars(isHome = activeAccountId == null, homeTab = selectedHomeTab)
                     if (activeAccountId == null) {
                         val isTelemetryTab = selectedHomeTab == HomeTab.MONITOR
-                        refreshTelemetry(probeNetwork = telemetry.museOnline == null, checkCookies = true)
+                        // Masuk Monitor: uji ping + ambil info IP publik.
+                        refreshTelemetry(
+                            probeNetwork = isTelemetryTab || telemetry.museOnline == null,
+                            checkCookies = true,
+                            fetchIp = isTelemetryTab
+                        )
                         if (isTelemetryTab) {
                             while (activeAccountId == null && selectedHomeTab == HomeTab.MONITOR) {
                                 delay(5000L)
@@ -207,7 +212,13 @@ class MainActivity : ComponentActivity() {
                         cookieAccountIds = cookieAccountIds,
                         onHomeTabSelected = { selectedHomeTab = it },
                         onFilterSelected = { selectedFilter = it },
-                        onRefreshTelemetry = { refreshTelemetry(probeNetwork = true, checkCookies = true) },
+                        onRefreshTelemetry = {
+                            refreshTelemetry(
+                                probeNetwork = true,
+                                checkCookies = true,
+                                fetchIp = selectedHomeTab == HomeTab.MONITOR
+                            )
+                        },
                         onOpenAccount = { target -> openAccount(target) },
                         onAddAccountClick = { showAddSheet = true },
                         onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
@@ -281,7 +292,7 @@ class MainActivity : ComponentActivity() {
                         runningGroupIds = runningGroupIds,
                         groupMemberPhases = groupMemberPhases,
                         onCreateGroup = { name, memberIds -> createGroup(name, memberIds) },
-                        onRenameGroup = { group, name -> renameGroup(group, name) },
+                        onUpdateGroup = { group, name, memberIds -> updateGroup(group, name, memberIds) },
                         onDeleteGroup = { group -> deleteGroup(group) },
                         onSendGroupMessage = { group, text -> sendGroupMessage(group, text) }
                     )
@@ -398,7 +409,11 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    private fun refreshTelemetry(probeNetwork: Boolean, checkCookies: Boolean = true) {
+    private fun refreshTelemetry(
+        probeNetwork: Boolean,
+        checkCookies: Boolean = true,
+        fetchIp: Boolean = false
+    ) {
         lifecycleScope.launch {
             warmAccountIds = webViewManager.warmAccountIds
             val detectedCookies = if (checkCookies) {
@@ -424,6 +439,9 @@ class MainActivity : ComponentActivity() {
 
             if (probeNetwork) {
                 telemetry = telemetryCollector.probeMuseEndpoint(telemetry)
+            }
+            if (fetchIp) {
+                telemetry = telemetryCollector.fetchIpInfo(telemetry)
             }
         }
     }
@@ -687,11 +705,17 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, "Grup \"${group.name}\" dibuat", Toast.LENGTH_SHORT).show()
     }
 
-    private fun renameGroup(group: ChatGroup, newName: String) {
+    private fun updateGroup(group: ChatGroup, newName: String, memberIds: List<String>) {
+        // Riwayat obrolan tidak disentuh; hanya nama + anggota yang berubah.
         chatGroups = chatGroups.map {
-            if (it.id == group.id) it.copy(name = newName) else it
+            if (it.id == group.id) {
+                it.copy(name = newName, memberAccountIds = memberIds)
+            } else {
+                it
+            }
         }
         groupChatRepository.saveGroups(chatGroups)
+        Toast.makeText(this, "Grup diperbarui", Toast.LENGTH_SHORT).show()
     }
 
     private fun deleteGroup(group: ChatGroup) {
@@ -878,7 +902,7 @@ class MainActivity : ComponentActivity() {
                     if (manual) {
                         Toast.makeText(
                             this@MainActivity,
-                            "Muse Multi sudah versi terbaru (v${result.currentVersion})",
+                            "Lulumuse sudah versi terbaru (v${result.currentVersion})",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
