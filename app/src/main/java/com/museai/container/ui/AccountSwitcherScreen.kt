@@ -580,7 +580,7 @@ private fun AccountsPage(
                     Surface(
                         onClick = { onFilterSelected(filter) },
                         shape = CircleShape,
-                        color = if (selected) MuseColors.TextPrimary else MuseColors.SurfaceWhite,
+                        color = if (selected) MuseColors.InkButtonBg else MuseColors.SurfaceWhite,
                         border = if (selected) null else BorderStroke(1.dp, MuseColors.BorderSubtle),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -591,7 +591,7 @@ private fun AccountsPage(
                             Text(
                                 text = "${filter.label} ($count)",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) Color.White else MuseColors.TextSecondary,
+                                color = if (selected) MuseColors.InkOnInkButton else MuseColors.TextSecondary,
                                 maxLines = 1
                             )
                         }
@@ -1973,8 +1973,8 @@ private fun ChangeAvatarSheet(
                 onClick = { onSaveStyle(selectedAccent.id, selectedIcon.id, clearPhoto) },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MuseColors.TextPrimary,
-                    contentColor = Color.White
+                    containerColor = MuseColors.InkButtonBg,
+                    contentColor = MuseColors.InkOnInkButton
                 ),
                 modifier = Modifier
                     .fillMaxWidth()

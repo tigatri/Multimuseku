@@ -99,6 +99,12 @@ object MuseColors {
     val AccentText: Color get() = pick(Color(0xFF1657B8), Color(0xFF8FBEFF))
     val InkOnAccent = Color(0xFFFFFFFF)
 
+    // Tombol/chip "tinta" terbalik: latar gelap di mode terang, latar
+    // terang di mode gelap. Warna isinya WAJIB memakai InkOnInkButton,
+    // bukan putih tetap (putih di atas latar terang mode gelap tidak terbaca).
+    val InkButtonBg: Color get() = pick(Color(0xFF141519), Color(0xFFF2F4F8))
+    val InkOnInkButton: Color get() = pick(Color(0xFFFFFFFF), Color(0xFF141519))
+
     // Bottom nav bar
     val NavBarBg: Color get() = pick(Color(0xFFFFFFFF), Color(0xFF16181D))
     val NavIconActive: Color get() = pick(Color(0xFF141519), Color(0xFFF2F4F8))
