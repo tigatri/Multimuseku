@@ -134,7 +134,7 @@ fun SettingsPage(
                                 )
                                 Text(
                                     text = updateStatusMessage
-                                        ?: "Terhubung ke GitHub peraja/muse-multi",
+                                        ?: "Terhubung ke GitHub tigatri/Multimuseku",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (availableUpdate != null) MuseColors.AccentText else MuseColors.TextSecondary,
                                     maxLines = 2,
@@ -185,7 +185,7 @@ fun SettingsPage(
                             Surface(
                                 onClick = {
                                     val url = availableUpdate?.releasePageUrl
-                                        ?: "https://github.com/peraja/muse-multi/releases"
+                                        ?: "https://github.com/tigatri/Multimuseku/releases"
                                     runCatching {
                                         context.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse(url))

@@ -34,8 +34,8 @@ sealed interface UpdateCheckResult {
 }
 
 object GitHubUpdateManager {
-    private const val REPO_OWNER = "peraja"
-    private const val REPO_NAME = "muse-multi"
+    private const val REPO_OWNER = "tigatri"
+    private const val REPO_NAME = "Multimuseku"
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
 
     fun getInstalledVersionName(context: Context): String {
