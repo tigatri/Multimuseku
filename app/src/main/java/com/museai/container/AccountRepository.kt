@@ -44,6 +44,8 @@ class AccountRepository(context: Context) {
             val array = JSONArray(raw)
             buildList(array.length()) {
                 for (i in 0 until array.length()) {
+                  // Satu entri rusak dilewati, bukan menggagalkan semua akun.
+                  runCatching {
                     val obj = array.getJSONObject(i)
                     val statusName = obj.optString("status", AccountStatus.NEW.name)
                     val status = AccountStatus.entries.firstOrNull { it.name == statusName }
@@ -97,8 +99,9 @@ class AccountRepository(context: Context) {
                             }
                         )
                     )
+                  }
                 }
-            }
+            }.distinctBy { it.id }
         }.getOrDefault(emptyList())
     }
 

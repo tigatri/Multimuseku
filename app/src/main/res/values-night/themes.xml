@@ -9,4 +9,5 @@
 
     <color name="canvas_bg">#0E1013</color>
     <color name="nav_dark">#16181D</color>
+    <color name="nav_light">#FFFFFF</color>
 </resources>

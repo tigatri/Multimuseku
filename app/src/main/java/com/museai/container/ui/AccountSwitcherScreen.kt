@@ -45,7 +45,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MarkChatUnread
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.QueryStats
@@ -75,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,6 +92,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.museai.container.AppUpdateInfo
 import com.museai.container.ChatGroup
 import com.museai.container.GroupChatEngine
@@ -139,7 +141,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "1.5.0",
+    installedVersion: String = "1.6.0",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -217,25 +219,16 @@ fun AccountSwitcherScreen(
                         onOpenAccount = onOpenAccount
                     )
 
-                    HomeTab.MONITOR -> MonitorPage(
+                    HomeTab.MONITOR -> MonitorTabsPage(
                         accounts = accounts,
                         telemetry = telemetry,
                         dailyActivity = dailyActivity,
-                        warmAccountIds = warmAccountIds,
-                        onRefreshTelemetry = onRefreshTelemetry,
-                        onAddAccountClick = onAddAccountClick,
-                        onOpenAccount = onOpenAccount,
-                        onSyncAccountQuota = onSyncAccountQuota
-                    )
-
-                    HomeTab.SESSIONS -> SessionsPage(
-                        accounts = accounts,
-                        telemetry = telemetry,
                         warmAccountIds = warmAccountIds,
                         cookieAccountIds = cookieAccountIds,
                         onRefreshTelemetry = onRefreshTelemetry,
                         onAddAccountClick = onAddAccountClick,
                         onOpenAccount = onOpenAccount,
+                        onSyncAccountQuota = onSyncAccountQuota,
                         onCloseWarmTab = onCloseWarmTab,
                         onCloseAllWarmTabs = onCloseAllWarmTabs,
                         onResetSession = { resettingAccount = it }
@@ -1581,6 +1574,109 @@ internal fun DotMatrixIndicator(
     }
 }
 
+/**
+ * Halaman Monitor dengan dua tab: "Monitor" dan "Sesi & RAM".
+ * Isi Sesi & RAM dulunya tombol navigasi bawah tersendiri; sekarang
+ * menjadi tab di sini (perubahan navigasi 2026-12-12).
+ */
+@Composable
+private fun MonitorTabsPage(
+    accounts: List<MuseAccount>,
+    telemetry: HomeTelemetry,
+    dailyActivity: List<DailyActivityPoint>,
+    warmAccountIds: Set<String>,
+    cookieAccountIds: Set<String>,
+    onRefreshTelemetry: () -> Unit,
+    onAddAccountClick: () -> Unit,
+    onOpenAccount: (MuseAccount) -> Unit,
+    onSyncAccountQuota: (MuseAccount) -> Unit,
+    onCloseWarmTab: (MuseAccount) -> Unit,
+    onCloseAllWarmTabs: () -> Unit,
+    onResetSession: (MuseAccount) -> Unit
+) {
+    var sessionsSelected by rememberSaveable { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxSize()) {
+        LightPageHeader(
+            title = "Monitor",
+            onRefresh = onRefreshTelemetry,
+            onAddClick = onAddAccountClick
+        )
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MonitorTabChip(
+                label = "Monitor",
+                selected = !sessionsSelected,
+                onClick = { sessionsSelected = false }
+            )
+            MonitorTabChip(
+                label = "Sesi & RAM",
+                selected = sessionsSelected,
+                onClick = { sessionsSelected = true }
+            )
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            Crossfade(
+                targetState = sessionsSelected,
+                animationSpec = tween(durationMillis = 150),
+                label = "monitor_tab_crossfade"
+            ) { showSessions ->
+                if (showSessions) {
+                    SessionsPage(
+                        accounts = accounts,
+                        telemetry = telemetry,
+                        warmAccountIds = warmAccountIds,
+                        cookieAccountIds = cookieAccountIds,
+                        onRefreshTelemetry = onRefreshTelemetry,
+                        onAddAccountClick = onAddAccountClick,
+                        onOpenAccount = onOpenAccount,
+                        onCloseWarmTab = onCloseWarmTab,
+                        onCloseAllWarmTabs = onCloseAllWarmTabs,
+                        onResetSession = onResetSession,
+                        showHeader = false
+                    )
+                } else {
+                    MonitorPage(
+                        accounts = accounts,
+                        telemetry = telemetry,
+                        dailyActivity = dailyActivity,
+                        warmAccountIds = warmAccountIds,
+                        onRefreshTelemetry = onRefreshTelemetry,
+                        onAddAccountClick = onAddAccountClick,
+                        onOpenAccount = onOpenAccount,
+                        onSyncAccountQuota = onSyncAccountQuota,
+                        showHeader = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonitorTabChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) MuseColors.Accent else MuseColors.SurfaceWhite,
+        border = if (selected) null else BorderStroke(1.dp, MuseColors.BorderSubtle),
+        modifier = Modifier.semantics { this.selected = selected }
+    ) {
+        Text(
+            text = label,
+            color = if (selected) MuseColors.InkOnAccent else MuseColors.TextPrimary,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+    }
+}
+
 @Composable
 private fun EditorialBottomNavBar(
     selectedTab: HomeTab,
@@ -1618,13 +1714,6 @@ private fun EditorialBottomNavBar(
                 selected = selectedTab == HomeTab.GROUPS,
                 onClick = { onTabSelected(HomeTab.GROUPS) }
             )
-            BottomNavIconItem(
-                icon = Icons.Rounded.QueryStats,
-                label = "Monitor",
-                selected = selectedTab == HomeTab.MONITOR,
-                onClick = { onTabSelected(HomeTab.MONITOR) }
-            )
-
             Surface(
                 onClick = onAddClick,
                 shape = CircleShape,
@@ -1644,10 +1733,10 @@ private fun EditorialBottomNavBar(
             }
 
             BottomNavIconItem(
-                icon = Icons.Rounded.Memory,
-                label = "Sesi",
-                selected = selectedTab == HomeTab.SESSIONS,
-                onClick = { onTabSelected(HomeTab.SESSIONS) }
+                icon = Icons.Rounded.QueryStats,
+                label = "Monitor",
+                selected = selectedTab == HomeTab.MONITOR,
+                onClick = { onTabSelected(HomeTab.MONITOR) }
             )
             BottomNavIconItem(
                 icon = Icons.Rounded.Settings,

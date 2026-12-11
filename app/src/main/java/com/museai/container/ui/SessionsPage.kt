@@ -36,6 +36,7 @@ fun SessionsPage(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onResetSession: (MuseAccount) -> Unit,
+    showHeader: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val warmAccounts = remember(accounts, warmAccountIds) {
@@ -50,12 +51,14 @@ fun SessionsPage(
         contentPadding = PaddingValues(bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "sessions_header", contentType = "header") {
-            LightPageHeader(
-                title = "Sesi & RAM",
-                onRefresh = onRefreshTelemetry,
-                onAddClick = onAddAccountClick
-            )
+        if (showHeader) {
+            item(key = "sessions_header", contentType = "header") {
+                LightPageHeader(
+                    title = "Sesi & RAM",
+                    onRefresh = onRefreshTelemetry,
+                    onAddClick = onAddAccountClick
+                )
+            }
         }
 
         // Compact RAM summary + Bebaskan action

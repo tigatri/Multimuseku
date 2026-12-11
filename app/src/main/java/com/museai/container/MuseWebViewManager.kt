@@ -1,6 +1,7 @@
 package com.museai.container
 
 import android.annotation.SuppressLint
+import androidx.annotation.RequiresApi
 import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
@@ -57,6 +58,7 @@ class MuseWebViewManager {
         }
     }
     private val cachedWebViews = LinkedHashMap<String, WebView>(4, 0.75f, true)
+    private val expectedDownloadIds = mutableSetOf<String>()
     private val progressCallbacks = mutableMapOf<String, (Int) -> Unit>()
     private val usageCallbacks = mutableMapOf<String, (MuseUsageQuota, Boolean) -> Unit>()
     private val syncFailedCallbacks = mutableMapOf<String, () -> Unit>()
@@ -421,11 +423,15 @@ class MuseWebViewManager {
     ) {
         val fallbackName = URLUtil.guessFileName(url, contentDisposition, mimeType)
         Toast.makeText(context, "Mengunduh $fallbackName", Toast.LENGTH_SHORT).show()
+        // Id dibuat native dan didaftarkan dulu: bridge menolak id lain,
+        // jadi halaman web tidak bisa menulis file ke folder Unduhan
+        // tanpa perintah unduh yang sah dari aplikasi.
+        val downloadId = "dl" + java.util.UUID.randomUUID().toString()
+        synchronized(expectedDownloadIds) { expectedDownloadIds.add(downloadId) }
         val js = """
-            (function(url, fallbackName) {
+            (function(url, fallbackName, id) {
               var bridge = window.MuseDownloadBridge;
               if (!bridge) return;
-              var id = 'dl' + Date.now() + Math.floor(Math.random() * 1000000);
               function anchorName() {
                 try {
                   var links = document.querySelectorAll('a[download]');
@@ -459,7 +465,7 @@ class MuseWebViewManager {
               }).catch(function(e) {
                 bridge.onDownloadError(id, String(e && e.message ? e.message : e));
               });
-            })(${JSONObject.quote(url)}, ${JSONObject.quote(fallbackName)});
+            })(${JSONObject.quote(url)}, ${JSONObject.quote(fallbackName)}, ${JSONObject.quote(downloadId)});
         """.trimIndent()
         webView.post { webView.evaluateJavascript(js, null) }
     }
@@ -478,6 +484,8 @@ class MuseWebViewManager {
 
         @JavascriptInterface
         fun onDownloadStart(id: String, fileName: String, mimeType: String, totalBytes: String) {
+            val expected = synchronized(expectedDownloadIds) { expectedDownloadIds.remove(id) }
+            if (!expected) return
             val cleanName = sanitizeFileName(fileName)
             val cleanMime = mimeType.ifBlank { "application/octet-stream" }
             val session = runCatching { openDownloadTarget(cleanName, cleanMime) }.getOrNull()
@@ -520,6 +528,9 @@ class MuseWebViewManager {
 
         @JavascriptInterface
         fun onDownloadError(id: String, message: String) {
+            val wasExpected = synchronized(expectedDownloadIds) { expectedDownloadIds.remove(id) }
+            val hasSession = synchronized(sessions) { sessions.containsKey(id) }
+            if (!wasExpected && !hasSession) return
             abortSession(id, message.ifBlank { "Unduhan gagal" })
         }
 
@@ -569,6 +580,7 @@ class MuseWebViewManager {
             return target
         }
 
+        @RequiresApi(Build.VERSION_CODES.Q)
         private fun uniqueMediaStoreName(fileName: String): String {
             val resolver = appContext.contentResolver
             fun exists(name: String): Boolean {
@@ -616,7 +628,11 @@ class MuseWebViewManager {
                 .substringAfterLast('\\')
                 .replace(Regex("[\\/:*?\"<>|]"), "_")
                 .trim()
-            return cleaned.ifBlank { "unduhan.bin" }
+            return if (cleaned.isBlank() || cleaned == "." || cleaned == "..") {
+                "unduhan.bin"
+            } else {
+                cleaned
+            }
         }
 
         private fun toast(message: String) {

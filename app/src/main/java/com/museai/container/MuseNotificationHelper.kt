@@ -1,6 +1,7 @@
 package com.museai.container
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -41,6 +42,8 @@ object MuseNotificationHelper {
         manager.createNotificationChannel(approvalChannel)
     }
 
+    // Izin dicek di canPostNotifications() sebelum notify.
+    @SuppressLint("MissingPermission")
     fun showIncomingMessage(
         context: Context,
         accountId: String,
@@ -70,6 +73,8 @@ object MuseNotificationHelper {
         }
     }
 
+    // Izin dicek di canPostNotifications() sebelum notify.
+    @SuppressLint("MissingPermission")
     fun showApprovalAlert(
         context: Context,
         accountId: String,

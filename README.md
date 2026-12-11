@@ -12,11 +12,11 @@
   </p>
 
   <p>
-    <a href="https://github.com/tigatri/Multimuseku/releases/download/v1.3.2/MuseMulti-v1.3.2.apk">
-      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.3.2_%E2%80%A2_~16_MB-2D7FF9?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.3.2" />
+    <a href="https://github.com/tigatri/Multimuseku/releases/latest">
+      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.6.0_%E2%80%A2_~16_MB-2D7FF9?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.6.0" />
     </a>
     &nbsp;
-    <a href="https://github.com/tigatri/Multimuseku/releases/tag/v1.3.2">
+    <a href="https://github.com/tigatri/Multimuseku/releases/latest">
       <img src="https://img.shields.io/badge/HALAMAN_RELEASES-CHANGELOG-1F2328?style=for-the-badge&logo=github&labelColor=555860" alt="Halaman Releases" />
     </a>
   </p>
@@ -43,11 +43,11 @@
 
 Unduh file installer langsung tanpa perlu build ulang:
 
-- **Direct APK (`v1.3.2`)**: [MuseMulti-v1.3.2.apk](https://github.com/tigatri/Multimuseku/releases/download/v1.3.2/MuseMulti-v1.3.2.apk) (~16 MB)
+- **Direct APK**: [Rilis terbaru](https://github.com/tigatri/Multimuseku/releases/latest) (~16 MB)
 - **Semua Rilis & Catatan Perubahan**: [GitHub Releases](https://github.com/tigatri/Multimuseku/releases)
 
 ### Langkah Pemasangan
-1. Unduh file **`MuseMulti-v1.3.2.apk`** di perangkat Android (minimal Android 8.0 / API 26).
+1. Unduh file **`MuseMulti-v1.6.0.apk`** di perangkat Android (minimal Android 8.0 / API 26).
 2. Buka file APK lalu izinkan pemasangan dari sumber tidak dikenal jika diminta sistem.
 3. Jalankan **Muse Multi**, buat kartu akun baru, dan login ke `https://muse.ai` pada masing-masing profil.
 

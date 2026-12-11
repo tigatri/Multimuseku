@@ -51,6 +51,7 @@ fun MonitorPage(
     onAddAccountClick: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
+    showHeader: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val weekTotal = remember(dailyActivity) { dailyActivity.sumOf { it.count } }
@@ -62,12 +63,14 @@ fun MonitorPage(
         contentPadding = PaddingValues(bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(key = "monitor_header", contentType = "header") {
-            LightPageHeader(
-                title = "Monitor",
-                onRefresh = onRefreshTelemetry,
-                onAddClick = onAddAccountClick
-            )
+        if (showHeader) {
+            item(key = "monitor_header", contentType = "header") {
+                LightPageHeader(
+                    title = "Monitor",
+                    onRefresh = onRefreshTelemetry,
+                    onAddClick = onAddAccountClick
+                )
+            }
         }
 
         // Card 1: Performa & Koneksi

@@ -18,7 +18,6 @@ enum class HomeTab(val label: String) {
     ACCOUNTS("Akun"),
     GROUPS("Grup"),
     MONITOR("Monitor"),
-    SESSIONS("Sesi"),
     SETTINGS("Pengaturan")
 }
 
