@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -268,6 +270,7 @@ fun MonitorCanvasBackground(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EditorialCard(
     modifier: Modifier = Modifier,
@@ -277,12 +280,15 @@ fun EditorialCard(
     borderWidth: Dp = 1.dp,
     shadowElevation: Dp = 0.dp,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    if (onClick != null) {
+    if (onClick != null || onLongClick != null) {
         Surface(
-            onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.combinedClickable(
+                onClick = { onClick?.invoke() },
+                onLongClick = onLongClick
+            ),
             shape = shape,
             color = containerColor,
             border = BorderStroke(borderWidth, borderColor),

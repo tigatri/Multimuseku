@@ -240,6 +240,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onResetSession = { target -> resetAccountSession(target) },
                         onDeleteAccount = { target -> deleteAccount(target) },
+                        onDeleteAccounts = { targets -> deleteAccounts(targets) },
                         onCloseWarmTab = { target -> closeWarmTab(target) },
                         onCloseAllWarmTabs = { closeAllWarmTabs() },
                         onSyncAccountQuota = { target ->
@@ -665,16 +666,48 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteAccount(account: MuseAccount) {
-        if (activeAccountId == account.id) {
+        deleteAccounts(listOf(account))
+    }
+
+    // Hapus satu atau banyak akun sekaligus: data sesi/WebView tiap akun
+    // dibersihkan, akun dikeluarkan dari semua grup chat, dan akun aktif
+    // yang ikut terhapus ditutup (kembali ke daftar akun).
+    private fun deleteAccounts(targets: List<MuseAccount>) {
+        if (targets.isEmpty()) return
+        val targetIds = targets.map { it.id }.toSet()
+        if (activeAccountId in targetIds) {
             sessionStartElapsedMs = 0L
             activeAccountId = null
         }
-        accountRepository.deleteAvatarImage(account.avatarPath)
-        webViewManager.resetOrDeleteProfile(account.id)
+        targets.forEach { account ->
+            accountRepository.deleteAvatarImage(account.avatarPath)
+            webViewManager.resetOrDeleteProfile(account.id)
+        }
         warmAccountIds = webViewManager.warmAccountIds
-        val updated = accounts.filterNot { it.id == account.id }
+        val updated = accounts.filterNot { it.id in targetIds }
         accounts = updated
         accountRepository.saveAccounts(updated)
+        // Keluarkan akun terhapus dari keanggotaan grup chat.
+        val cleanedGroups = chatGroups.map { group ->
+            if (group.memberAccountIds.any { it in targetIds }) {
+                group.copy(memberAccountIds = group.memberAccountIds.filterNot { it in targetIds })
+            } else {
+                group
+            }
+        }
+        if (cleanedGroups != chatGroups) {
+            chatGroups = cleanedGroups
+            groupChatRepository.saveGroups(cleanedGroups)
+        }
+        Toast.makeText(
+            this,
+            if (targets.size == 1) {
+                "Akun \"${targets.first().label}\" dihapus"
+            } else {
+                "${targets.size} akun dihapus"
+            },
+            Toast.LENGTH_SHORT
+        ).show()
         refreshTelemetry(probeNetwork = false, checkCookies = true)
     }
 

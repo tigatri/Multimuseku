@@ -1,11 +1,15 @@
 package com.museai.container.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -15,7 +19,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +52,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
@@ -160,10 +167,11 @@ fun AccountSwitcherScreen(
     onUpdateAvatarStyle: (MuseAccount, String, String, Boolean) -> Unit,
     onResetSession: (MuseAccount) -> Unit,
     onDeleteAccount: (MuseAccount) -> Unit,
+    onDeleteAccounts: (List<MuseAccount>) -> Unit = {},
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "1.7.0",
+    installedVersion: String = "1.7.1",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -197,6 +205,7 @@ fun AccountSwitcherScreen(
     var avatarEditingAccountId by remember { mutableStateOf<String?>(null) }
     var resettingAccount by remember { mutableStateOf<MuseAccount?>(null) }
     var deletingAccount by remember { mutableStateOf<MuseAccount?>(null) }
+    var bulkDeletingAccounts by remember { mutableStateOf<List<MuseAccount>>(emptyList()) }
 
     val inspectingAccount = remember(accounts, inspectingAccountId) {
         accounts.firstOrNull { it.id == inspectingAccountId }
@@ -233,7 +242,11 @@ fun AccountSwitcherScreen(
                         onInspectAccount = { inspectingAccountId = it.id },
                         onOpenAccount = onOpenAccount,
                         onAddAccountClick = onAddAccountClick,
-                        onEditAvatar = { avatarEditingAccountId = it.id }
+                        onEditAvatar = { avatarEditingAccountId = it.id },
+                        onRenameRequest = { renamingAccount = it },
+                        onResetRequest = { resettingAccount = it },
+                        onDeleteRequest = { deletingAccount = it },
+                        onBulkDeleteRequest = { bulkDeletingAccounts = it }
                     )
 
                     HomeTab.GROUPS -> GroupChatPage(
@@ -376,6 +389,23 @@ fun AccountSwitcherScreen(
         )
     }
 
+    if (bulkDeletingAccounts.isNotEmpty()) {
+        val targets = bulkDeletingAccounts
+        ConfirmActionDialog(
+            title = "Hapus ${targets.size} Akun?",
+            message = "Akun " + targets.joinToString(", ") { "\"${it.label}\"" } +
+                " beserta seluruh data sesi/loginnya akan dihapus permanen dari perangkat ini, " +
+                "termasuk dari keanggotaan grup chat.",
+            confirmLabel = "Hapus ${targets.size} Akun",
+            isDestructive = true,
+            onDismiss = { bulkDeletingAccounts = emptyList() },
+            onConfirm = {
+                onDeleteAccounts(targets)
+                bulkDeletingAccounts = emptyList()
+            }
+        )
+    }
+
     if (showUpdateDialog && availableUpdate != null) {
         AppUpdateDialog(
             installedVersion = installedVersion,
@@ -403,7 +433,11 @@ private fun AccountsPage(
     onInspectAccount: (MuseAccount) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onAddAccountClick: () -> Unit,
-    onEditAvatar: (MuseAccount) -> Unit
+    onEditAvatar: (MuseAccount) -> Unit,
+    onRenameRequest: (MuseAccount) -> Unit = {},
+    onResetRequest: (MuseAccount) -> Unit = {},
+    onDeleteRequest: (MuseAccount) -> Unit = {},
+    onBulkDeleteRequest: (List<MuseAccount>) -> Unit = {}
 ) {
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
     val newCount = remember(accounts) { accounts.count { it.status == AccountStatus.NEW } }
@@ -417,6 +451,38 @@ private fun AccountsPage(
 
     var frontIndex by remember { mutableIntStateOf(0) }
     val haptic = LocalHapticFeedback.current
+
+    // Mode tandai (tekan lama pada daftar akun) untuk hapus banyak akun.
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedAccountIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var cardOptionsAccount by remember { mutableStateOf<MuseAccount?>(null) }
+
+    fun exitSelectionMode() {
+        selectionMode = false
+        selectedAccountIds = emptySet()
+    }
+
+    fun toggleAccountSelection(account: MuseAccount) {
+        selectedAccountIds = if (account.id in selectedAccountIds) {
+            selectedAccountIds - account.id
+        } else {
+            selectedAccountIds + account.id
+        }
+    }
+
+    // Akun yang sudah terhapus tidak boleh tetap tertandai.
+    LaunchedEffect(accounts) {
+        val existingIds = accounts.map { it.id }.toSet()
+        if (selectedAccountIds.any { it !in existingIds }) {
+            selectedAccountIds = selectedAccountIds.intersect(existingIds)
+        }
+        if (accounts.isEmpty()) exitSelectionMode()
+        if (cardOptionsAccount != null && cardOptionsAccount!!.id !in existingIds) {
+            cardOptionsAccount = null
+        }
+    }
+
+    BackHandler(enabled = selectionMode) { exitSelectionMode() }
 
     LaunchedEffect(filteredAccounts.size) {
         if (filteredAccounts.isEmpty()) {
@@ -436,9 +502,10 @@ private fun AccountsPage(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 112.dp),
+        contentPadding = PaddingValues(bottom = if (selectionMode) 176.dp else 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Clean airy header with large transparent 3-mascot PNG trio
@@ -645,6 +712,10 @@ private fun AccountsPage(
                     onInspectFront = { onInspectAccount(it) },
                     onEnterAccount = { onOpenAccount(it) },
                     onEditAvatar = { onEditAvatar(it) },
+                    onCardLongPress = { account ->
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        cardOptionsAccount = account
+                    },
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
             }
@@ -664,7 +735,7 @@ private fun AccountsPage(
                         color = MuseColors.TextMuted
                     )
                     Text(
-                        text = "Geser kartu ke atas atau ketuk",
+                        text = if (selectionMode) "Ketuk akun untuk menandai" else "Tekan lama untuk menandai",
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TextMuted
                     )
@@ -693,11 +764,24 @@ private fun AccountsPage(
                             account = account,
                             isFrontCard = isSelected,
                             isWarmInRam = isWarm,
+                            selectionMode = selectionMode,
+                            isMarked = account.id in selectedAccountIds,
                             onTileClick = {
-                                if (!isSelected) {
+                                if (selectionMode) {
+                                    toggleAccountSelection(account)
+                                } else if (!isSelected) {
                                     selectCardIndex(index)
                                 } else {
                                     onInspectAccount(account)
+                                }
+                            },
+                            onTileLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (!selectionMode) {
+                                    selectionMode = true
+                                    selectedAccountIds = setOf(account.id)
+                                } else {
+                                    toggleAccountSelection(account)
                                 }
                             },
                             onEnterClick = { onOpenAccount(account) },
@@ -709,6 +793,210 @@ private fun AccountsPage(
                     }
                 }
             }
+        }
+    }
+
+    // Bilah aksi mode tandai: jumlah tertandai, pilih semua, batal, hapus.
+    AnimatedVisibility(
+        visible = selectionMode,
+        enter = slideInVertically(tween(250)) { it } + fadeIn(tween(250)),
+        exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(200)),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 92.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MuseColors.SurfaceWhite,
+            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(onClick = { exitSelectionMode() }, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Batal menandai",
+                        tint = MuseColors.TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = "${selectedAccountIds.size} ditandai",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MuseColors.TextPrimary,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selectedAccountIds.size < filteredAccounts.size) {
+                    TextButton(onClick = {
+                        selectedAccountIds = filteredAccounts.map { it.id }.toSet()
+                    }) {
+                        Text("Pilih semua", color = MuseColors.AccentText)
+                    }
+                }
+                val canDelete = selectedAccountIds.isNotEmpty()
+                Surface(
+                    onClick = {
+                        if (canDelete) {
+                            onBulkDeleteRequest(
+                                accounts.filter { it.id in selectedAccountIds }
+                            )
+                            exitSelectionMode()
+                        }
+                    },
+                    shape = CircleShape,
+                    color = if (canDelete) MuseColors.StatusDanger else MuseColors.SurfaceMuted
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = if (canDelete) Color.White else MuseColors.TextMuted,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = "Hapus akun",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (canDelete) Color.White else MuseColors.TextMuted,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+    }
+
+    // Pilihan dari tekan lama pada kartu akun.
+    cardOptionsAccount?.let { target ->
+        AccountOptionsSheet(
+            account = target,
+            onDismiss = { cardOptionsAccount = null },
+            onOpenAccount = {
+                cardOptionsAccount = null
+                onOpenAccount(target)
+            },
+            onRename = {
+                cardOptionsAccount = null
+                onRenameRequest(target)
+            },
+            onResetSession = {
+                cardOptionsAccount = null
+                onResetRequest(target)
+            },
+            onDelete = {
+                cardOptionsAccount = null
+                onDeleteRequest(target)
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountOptionsSheet(
+    account: MuseAccount,
+    onDismiss: () -> Unit,
+    onOpenAccount: () -> Unit,
+    onRename: () -> Unit,
+    onResetSession: () -> Unit,
+    onDelete: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MuseColors.SurfaceWhite,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = account.label,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MuseColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "muse.ai",
+                style = MaterialTheme.typography.bodySmall,
+                color = MuseColors.TextMuted
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            AccountOptionRow(
+                icon = Icons.Rounded.NorthEast,
+                label = "Buka sesi",
+                onClick = onOpenAccount
+            )
+            AccountOptionRow(
+                icon = Icons.Rounded.Edit,
+                label = "Ubah nama",
+                onClick = onRename
+            )
+            AccountOptionRow(
+                icon = Icons.Rounded.Refresh,
+                label = "Reset sesi",
+                onClick = onResetSession
+            )
+            AccountOptionRow(
+                icon = Icons.Rounded.DeleteOutline,
+                label = "Hapus akun",
+                isDestructive = true,
+                onClick = onDelete
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccountOptionRow(
+    icon: ImageVector,
+    label: String,
+    isDestructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (isDestructive) MuseColors.StatusDangerBg else MuseColors.SurfaceSoft,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isDestructive) MuseColors.StatusDangerText else MuseColors.Accent,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (isDestructive) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (isDestructive) MuseColors.StatusDangerText else MuseColors.TextPrimary
+            )
         }
     }
 }
@@ -724,6 +1012,7 @@ private fun SwipeableAccountCardDeck(
     onInspectFront: (MuseAccount) -> Unit,
     onEnterAccount: (MuseAccount) -> Unit,
     onEditAvatar: (MuseAccount) -> Unit,
+    onCardLongPress: (MuseAccount) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -858,6 +1147,10 @@ private fun SwipeableAccountCardDeck(
                         onEnterClick = { onEnterAccount(account) },
                         onAvatarClick = {
                             if (isFront) onEditAvatar(account) else onSelectIndex(accountIndex)
+                        },
+                        onCardLongClick = {
+                            if (!isFront) onSelectIndex(accountIndex)
+                            onCardLongPress(account)
                         }
                     )
                 }
@@ -935,6 +1228,7 @@ private fun SwipeableAccountCardDeck(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WalletAccountCard(
     account: MuseAccount,
@@ -942,7 +1236,8 @@ private fun WalletAccountCard(
     isWarmInRam: Boolean,
     onCardClick: () -> Unit,
     onEnterClick: () -> Unit,
-    onAvatarClick: () -> Unit
+    onAvatarClick: () -> Unit,
+    onCardLongClick: () -> Unit = {}
 ) {
     val (gradStart, gradEnd) = cardGradientColors(account.accentId)
     val quota = account.usageQuota
@@ -959,12 +1254,16 @@ private fun WalletAccountCard(
     }
 
     Surface(
-        onClick = onCardClick,
         shape = RoundedCornerShape(24.dp),
         color = Color.Transparent,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
         shadowElevation = if (isFront) 6.dp else 1.dp,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .combinedClickable(
+                onClick = onCardClick,
+                onLongClick = onCardLongClick
+            )
     ) {
         Box(
             modifier = Modifier
@@ -1172,7 +1471,10 @@ private fun CompactMiniAccountTile(
     isWarmInRam: Boolean,
     onTileClick: () -> Unit,
     onEnterClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectionMode: Boolean = false,
+    isMarked: Boolean = false,
+    onTileLongClick: () -> Unit = {}
 ) {
     val (gradStart, _) = cardGradientColors(account.accentId)
     val caption = account.usageQuota?.weeklyUsedPercent?.let { used ->
@@ -1181,11 +1483,18 @@ private fun CompactMiniAccountTile(
 
     EditorialCard(
         onClick = onTileClick,
+        onLongClick = onTileLongClick,
         shape = RoundedCornerShape(16.dp),
-        containerColor = MuseColors.SurfaceWhite,
-        borderColor = if (isFrontCard) gradStart else MuseColors.BorderSubtle,
-        borderWidth = if (isFrontCard) 1.5.dp else 1.dp,
-        modifier = modifier
+        containerColor = if (isMarked) MuseColors.AccentSoft else MuseColors.SurfaceWhite,
+        borderColor = when {
+            isMarked -> MuseColors.Accent
+            isFrontCard && !selectionMode -> gradStart
+            else -> MuseColors.BorderSubtle
+        },
+        borderWidth = if (isMarked || (isFrontCard && !selectionMode)) 1.5.dp else 1.dp,
+        modifier = modifier.semantics {
+            selected = isMarked
+        }
     ) {
         Column(
             modifier = Modifier
@@ -1230,19 +1539,43 @@ private fun CompactMiniAccountTile(
                     }
                 }
 
-                Surface(
-                    onClick = onEnterClick,
-                    shape = CircleShape,
-                    color = if (isFrontCard) gradStart else MuseColors.SurfaceSoft,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.NorthEast,
-                            contentDescription = "Masuk ${account.label}",
-                            tint = if (isFrontCard) Color.White else MuseColors.TextPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
+                if (selectionMode) {
+                    // Penanda centang mode tandai (menggantikan tombol masuk).
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isMarked) MuseColors.Accent else MuseColors.SurfaceSoft,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isMarked) MuseColors.Accent else MuseColors.BorderSubtle
+                        ),
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isMarked) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "${account.label} ditandai",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        onClick = onEnterClick,
+                        shape = CircleShape,
+                        color = if (isFrontCard) gradStart else MuseColors.SurfaceSoft,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.NorthEast,
+                                contentDescription = "Masuk ${account.label}",
+                                tint = if (isFrontCard) Color.White else MuseColors.TextPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }
