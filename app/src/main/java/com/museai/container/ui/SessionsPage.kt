@@ -65,7 +65,7 @@ fun SessionsPage(
         item(key = "ram_summary", contentType = "summary") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(12.dp),
                     containerColor = MuseColors.SurfaceWhite,
                     borderColor = MuseColors.BorderSubtle
                 ) {
@@ -135,7 +135,7 @@ fun SessionsPage(
             item(key = "no_warm", contentType = "empty") {
                 Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                     EditorialCard(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(12.dp),
                         containerColor = MuseColors.SurfaceWhite,
                         borderColor = MuseColors.BorderSubtle
                     ) {
@@ -156,7 +156,7 @@ fun SessionsPage(
             ) { account ->
                 Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                     EditorialCard(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(12.dp),
                         containerColor = MuseColors.SurfaceWhite,
                         borderColor = MuseColors.BorderSubtle
                     ) {
@@ -239,7 +239,7 @@ fun SessionsPage(
             item(key = "no_cookies", contentType = "empty") {
                 Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                     EditorialCard(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(12.dp),
                         containerColor = MuseColors.SurfaceWhite,
                         borderColor = MuseColors.BorderSubtle
                     ) {
@@ -260,7 +260,7 @@ fun SessionsPage(
             ) { account ->
                 Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                     EditorialCard(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(12.dp),
                         containerColor = MuseColors.SurfaceWhite,
                         borderColor = MuseColors.BorderSubtle
                     ) {

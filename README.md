@@ -4,16 +4,16 @@
   <h1>Lulumuse</h1>
 
   <p>
-    <strong>Container multi-akun Android untuk muse.ai dengan isolasi sesi penuh dan tampilan kartu geser.</strong>
+    <strong>Container multi-akun Android untuk muse.ai dengan isolasi sesi penuh, tampilan bersih profesional, dan tata letak tablet otomatis.</strong>
   </p>
 
   <p>
-    <em>Lightweight Android multi-profile container for muse.ai: isolated WebView sessions, swipe-up gradient card deck, live weekly/additional token popup, custom gallery avatars, and in-app unread message badges.</em>
+    <em>Lightweight Android multi-profile container for muse.ai: isolated WebView sessions, clean account list, automatic tablet sidebar layout, live weekly/additional token popup, custom gallery avatars, and in-app unread message badges.</em>
   </p>
 
   <p>
     <a href="https://github.com/tigatri/Multimuseku/releases/latest">
-      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.7.1_%E2%80%A2_~16_MB-2D7FF9?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.7.1" />
+      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.8.0_%E2%80%A2_~16_MB-0B4FD6?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.8.0" />
     </a>
     &nbsp;
     <a href="https://github.com/tigatri/Multimuseku/releases/latest">
@@ -22,7 +22,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/OS-Android_8.0%2B_(API_26%2B)-2D7FF9?style=flat-square&labelColor=4A4D55" alt="Android 8.0+" />
+    <img src="https://img.shields.io/badge/OS-Android_8.0%2B_(API_26%2B)-0B4FD6?style=flat-square&labelColor=4A4D55" alt="Android 8.0+" />
     <img src="https://img.shields.io/badge/Built_with-Kotlin_%2B_Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white&labelColor=4A4D55" alt="Built with Kotlin + Compose" />
     <img src="https://img.shields.io/badge/Install-Direct_APK-189E68?style=flat-square&labelColor=4A4D55" alt="Direct APK" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F2994A?style=flat-square&labelColor=4A4D55" alt="MIT License" /></a>
@@ -47,7 +47,7 @@ Unduh file installer langsung tanpa perlu build ulang:
 - **Semua Rilis & Catatan Perubahan**: [GitHub Releases](https://github.com/tigatri/Multimuseku/releases)
 
 ### Langkah Pemasangan
-1. Unduh file **`Lulumuse-v1.7.1.apk`** di perangkat Android (minimal Android 8.0 / API 26).
+1. Unduh file **`Lulumuse-v1.8.0.apk`** di perangkat Android (minimal Android 8.0 / API 26).
 2. Buka file APK lalu izinkan pemasangan dari sumber tidak dikenal jika diminta sistem.
 3. Jalankan **Lulumuse**, buat kartu akun baru, dan login ke `https://muse.ai` pada masing-masing profil.
 
@@ -55,9 +55,10 @@ Unduh file installer langsung tanpa perlu build ulang:
 
 ## Fitur Utama
 
-- **Dompet Kartu Akun (Swipe-Up Deck)**: Profil akun tersusun bertumpuk seperti kartu dengan gradien warna berbeda, pita blur di bagian bawah, serta efek bunyi *card-flick* dan getaran ringan tiap kali digeser ke atas atau ke bawah.
+- **Daftar Akun Bersih**: Profil akun tampil sebagai daftar datar profesional dengan pencarian, status, dan sisa token; tekan lama untuk pilihan dan mode tandai hapus banyak akun.
+- **Tata Letak Tablet Otomatis**: Layar lebar memakai menu samping gaya desktop; ponsel memakai navigasi bawah.
 - **Popup Sisa Token Weekly & Additional**: Ketuk badan kartu untuk memeriksa sisa kuota Weekly, tanggal reset, dan Additional Tokens beserta tombol kelola cepat. Ketuk ikon panah masuk (`↗`) untuk langsung masuk ke sesi akun.
-- **Grid Mini 3 Kolom**: Semua profil akun tampil ringkas di bawah tumpukan kartu supaya perpindahan akun tetap cepat tanpa scroll jauh.
+- **Info Token**: Ketuk ikon info pada baris akun untuk memeriksa sisa kuota Weekly, tanggal reset, dan Additional Tokens.
 - **Avatar Galeri & Tema Kartu**: Pilih foto langsung dari galeri HP (tersimpan lokal secara permanen), pakai 7 ikon bawaan, atau ganti 6 tema gradien kartu.
 - **Toolbar Navigasi di Atas WebView**: Tombol **Home**, dropdown **Ganti Akun** cepat (beserta avatar dan sisa kuota), **Sync Kuota**, **Reload**, serta pintasan **Chats**, **Search**, dan **Settings** tanpa menutupi layar chat.
 - **Badge Pesan Masuk Dalam Aplikasi**: Tab akun yang aktif di RAM tetap memantau balasan baru di latar belakang dan menyalakan ikon pesan merah di kartu akun, grid mini, bottom bar, serta dropdown toolbar. Begitu akun dibuka, badge otomatis hilang.

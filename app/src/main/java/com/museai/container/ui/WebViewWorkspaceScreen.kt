@@ -470,7 +470,7 @@ private fun LoadingOverlay(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(84.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                     )
                     Spacer(Modifier.height(16.dp))
                     Text(

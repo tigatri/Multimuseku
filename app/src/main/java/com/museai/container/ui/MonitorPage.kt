@@ -77,7 +77,7 @@ fun MonitorPage(
         item(key = "perf_card", contentType = "perf") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(12.dp),
                     containerColor = MuseColors.SurfaceWhite,
                     borderColor = MuseColors.BorderSubtle
                 ) {
@@ -259,7 +259,7 @@ fun MonitorPage(
         item(key = "activity_card", contentType = "activity") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(12.dp),
                     containerColor = MuseColors.SurfaceWhite,
                     borderColor = MuseColors.BorderSubtle
                 ) {
@@ -312,7 +312,7 @@ fun MonitorPage(
         item(key = "ops_quota_card", contentType = "ops_quota") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(12.dp),
                     containerColor = MuseColors.SurfaceWhite,
                     borderColor = MuseColors.BorderSubtle
                 ) {

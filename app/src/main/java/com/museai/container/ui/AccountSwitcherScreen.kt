@@ -25,6 +25,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -57,6 +58,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -92,9 +95,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -123,15 +124,6 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-private fun cardGradientColors(accentId: String): Pair<Color, Color> = when (AccentPreset.fromId(accentId)) {
-    AccentPreset.CYAN -> Color(0xFF1F74EA) to Color(0xFF5DC4F6)      // Ocean Sky-Cobalt (reference VISA card)
-    AccentPreset.ORANGE -> Color(0xFFD9501E) to Color(0xFFF69E4B)    // Warm Coral-Amber
-    AccentPreset.TEAL -> Color(0xFF117A58) to Color(0xFF3CC793)      // Emerald-Mint
-    AccentPreset.LAVENDER -> Color(0xFF543AD1) to Color(0xFF9C81F7)  // Deep Indigo-Violet
-    AccentPreset.PINK -> Color(0xFFC2306C) to Color(0xFFF27AA7)      // Ruby-Rose
-    AccentPreset.YELLOW -> Color(0xFF2B303B) to Color(0xFF555E70)    // Slate-Charcoal (reference back card)
-}
 
 /** Hormati pengaturan "kurangi animasi" sistem (skala animator 0). */
 @Composable
@@ -171,7 +163,7 @@ fun AccountSwitcherScreen(
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
     onSyncAccountQuota: (MuseAccount) -> Unit,
-    installedVersion: String = "1.7.1",
+    installedVersion: String = "1.8.0",
     availableUpdate: AppUpdateInfo? = null,
     showUpdateDialog: Boolean = false,
     isCheckingUpdate: Boolean = false,
@@ -215,7 +207,26 @@ fun AccountSwitcherScreen(
     }
 
     MonitorCanvasBackground(modifier = modifier) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // Tata letak desktop otomatis di tablet/layar lebar.
+            val isTablet = maxWidth >= 600.dp
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (isTablet) {
+                    TabletSideNav(
+                        selectedTab = selectedHomeTab,
+                        totalUnread = accounts.sumOf { it.unreadCount },
+                        hasUpdateAvailable = availableUpdate != null,
+                        accountCount = accounts.size,
+                        installedVersion = installedVersion,
+                        onTabSelected = onHomeTabSelected,
+                        onAddClick = onAddAccountClick
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                ) {
             val reducedMotion = rememberReducedMotion()
             val tabAnimMs = if (reducedMotion) 0 else 250
             AnimatedContent(
@@ -297,15 +308,19 @@ fun AccountSwitcherScreen(
                 }
             }
 
-            val totalUnread = remember(accounts) { accounts.sumOf { it.unreadCount } }
-            EditorialBottomNavBar(
-                selectedTab = selectedHomeTab,
-                totalUnread = totalUnread,
-                hasUpdateAvailable = availableUpdate != null,
-                onTabSelected = onHomeTabSelected,
-                onAddClick = onAddAccountClick,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+            if (!isTablet) {
+                val totalUnread = remember(accounts) { accounts.sumOf { it.unreadCount } }
+                EditorialBottomNavBar(
+                    selectedTab = selectedHomeTab,
+                    totalUnread = totalUnread,
+                    hasUpdateAvailable = availableUpdate != null,
+                    onTabSelected = onHomeTabSelected,
+                    onAddClick = onAddAccountClick,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
+                }
+            }
         }
     }
 
@@ -441,15 +456,20 @@ private fun AccountsPage(
 ) {
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
     val newCount = remember(accounts) { accounts.count { it.status == AccountStatus.NEW } }
-    val filteredAccounts = remember(accounts, selectedFilter) {
-        when (selectedFilter) {
+    val filteredAccounts = remember(accounts, selectedFilter, searchQuery) {
+        val byFilter = when (selectedFilter) {
             AccountFilter.ALL -> accounts
             AccountFilter.ACTIVE -> accounts.filter { it.status == AccountStatus.ACTIVE }
             AccountFilter.NEW -> accounts.filter { it.status == AccountStatus.NEW }
         }
+        val q = searchQuery.trim()
+        if (q.isEmpty()) byFilter else byFilter.filter {
+            it.label.contains(q, ignoreCase = true) ||
+                (it.detectedName?.contains(q, ignoreCase = true) == true)
+        }
     }
 
-    var frontIndex by remember { mutableIntStateOf(0) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     val haptic = LocalHapticFeedback.current
 
     // Mode tandai (tekan lama pada daftar akun) untuk hapus banyak akun.
@@ -484,23 +504,6 @@ private fun AccountsPage(
 
     BackHandler(enabled = selectionMode) { exitSelectionMode() }
 
-    LaunchedEffect(filteredAccounts.size) {
-        if (filteredAccounts.isEmpty()) {
-            frontIndex = 0
-        } else if (frontIndex >= filteredAccounts.size) {
-            frontIndex = 0
-        }
-    }
-
-    fun selectCardIndex(nextIndex: Int) {
-        if (filteredAccounts.isEmpty()) return
-        val wrapped = ((nextIndex % filteredAccounts.size) + filteredAccounts.size) % filteredAccounts.size
-        if (wrapped != frontIndex) {
-            frontIndex = wrapped
-            CardSoundEffects.playCardSwap()
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
 
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
@@ -529,11 +532,12 @@ private fun AccountsPage(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_lulumuse),
-                            contentDescription = "3 Maskot Muse Berjubah Perang",
-                            contentScale = ContentScale.Fit,
+                            contentDescription = "Logo Lulumuse",
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .height(44.dp)
-                                .width(88.dp)
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, MuseColors.BorderSubtle, RoundedCornerShape(10.dp))
                         )
 
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -548,7 +552,7 @@ private fun AccountsPage(
                                 telemetry.isProbing -> "Memeriksa muse.ai..."
                                 telemetry.museOnline == true -> "Online • ${telemetry.museLatencyMs ?: 0} ms"
                                 telemetry.museOnline == false -> "muse.ai Offline"
-                                else -> "${accounts.size} kartu akun"
+                                else -> "${accounts.size} akun"
                             }
                             Text(
                                 text = statusLine,
@@ -652,6 +656,47 @@ private fun AccountsPage(
             }
         }
 
+        item(key = "search_bar", contentType = "search") {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Cari akun", color = MuseColors.TextMuted) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MuseColors.TextMuted,
+                        modifier = Modifier.size(19.dp)
+                    )
+                },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Hapus pencarian",
+                                tint = MuseColors.TextMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MuseColors.SurfaceWhite,
+                    unfocusedContainerColor = MuseColors.SurfaceWhite,
+                    focusedBorderColor = MuseColors.Accent,
+                    unfocusedBorderColor = MuseColors.BorderSubtle,
+                    focusedTextColor = MuseColors.TextPrimary,
+                    unfocusedTextColor = MuseColors.TextPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            )
+        }
+
         // Compact filter bar
         item(key = "filter_bar", contentType = "filter") {
             Row(
@@ -700,96 +745,132 @@ private fun AccountsPage(
                 }
             }
         } else {
-            // Swipeable stacked wallet card deck (gradient + frosted blur + swap sound)
-            item(key = "card_deck", contentType = "card_deck") {
-                SwipeableAccountCardDeck(
-                    accounts = filteredAccounts,
-                    frontIndex = frontIndex.coerceIn(0, filteredAccounts.lastIndex),
-                    warmAccountIds = warmAccountIds,
-                    onSwipeNext = { selectCardIndex(frontIndex + 1) },
-                    onSwipePrev = { selectCardIndex(frontIndex - 1) },
-                    onSelectIndex = { selectCardIndex(it) },
-                    onInspectFront = { onInspectAccount(it) },
-                    onEnterAccount = { onOpenAccount(it) },
-                    onEditAvatar = { onEditAvatar(it) },
-                    onCardLongPress = { account ->
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        cardOptionsAccount = account
-                    },
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
-            }
-
-            // Section header for clean quick-jump list (matches "LAST ACTIONS" / "Subscriptions")
             item(key = "list_label", contentType = "section_label") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 22.dp, vertical = 2.dp),
+                        .padding(horizontal = 20.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "SEMUA KARTU (${filteredAccounts.size})",
-                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.6.sp),
-                        color = MuseColors.TextMuted
+                        text = "Akun (${filteredAccounts.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MuseColors.TextPrimary
                     )
                     Text(
-                        text = if (selectionMode) "Ketuk akun untuk menandai" else "Tekan lama untuk menandai",
+                        text = if (selectionMode) "Ketuk akun untuk menandai" else "Tekan lama untuk pilihan",
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TextMuted
                     )
                 }
             }
 
-            // Compact 3-column mini-card grid so user never has to scroll far
-            val miniGridRows = filteredAccounts.withIndex().toList().chunked(3)
-            items(
-                items = miniGridRows,
-                key = { row -> "mini_row_" + row.joinToString("_") { it.value.id } },
-                contentType = { "mini_grid_row" }
-            ) { rowItems ->
-                Row(
+            item(key = "account_list", contentType = "account_list") {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MuseColors.SurfaceWhite,
+                    border = BorderStroke(1.dp, MuseColors.BorderSubtle),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 20.dp)
                 ) {
-                    rowItems.forEach { indexed ->
-                        val index = indexed.index
-                        val account = indexed.value
-                        val isSelected = index == frontIndex
-                        val isWarm = account.id in warmAccountIds
-                        CompactMiniAccountTile(
-                            account = account,
-                            isFrontCard = isSelected,
-                            isWarmInRam = isWarm,
-                            selectionMode = selectionMode,
-                            isMarked = account.id in selectedAccountIds,
-                            onTileClick = {
+                    Column {
+                        filteredAccounts.forEachIndexed { index, account ->
+                            val isMarked = account.id in selectedAccountIds
+                            val isWarm = account.id in warmAccountIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        if (isMarked) MuseColors.AccentSoft else Color.Transparent
+                                    )
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (selectionMode) toggleAccountSelection(account)
+                                            else onOpenAccount(account)
+                                        },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (selectionMode) toggleAccountSelection(account)
+                                            else cardOptionsAccount = account
+                                        }
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                AccountAvatar(account = account, size = 42.dp, showLiveDot = isWarm)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = account.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MuseColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val tokenText = account.usageQuota?.weeklyUsedPercent?.let {
+                                        "token mingguan tersisa ${(100 - it).coerceIn(0, 100)}%"
+                                    }
+                                    Text(
+                                        text = listOfNotNull(
+                                            if (account.sessionExpired) "Sesi kedaluwarsa"
+                                            else account.status.label,
+                                            if (isWarm) "sesi aktif" else account.lastOpenedText,
+                                            tokenText
+                                        ).joinToString(" \u00B7 "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (account.sessionExpired) {
+                                            MuseColors.StatusDangerText
+                                        } else MuseColors.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (account.unreadCount > 0) {
+                                    Surface(shape = CircleShape, color = MuseColors.Accent) {
+                                        Text(
+                                            text = account.unreadCount.toString(),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
                                 if (selectionMode) {
-                                    toggleAccountSelection(account)
-                                } else if (!isSelected) {
-                                    selectCardIndex(index)
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = if (isMarked) "Ditandai" else "Belum ditandai",
+                                        tint = if (isMarked) MuseColors.Accent else MuseColors.TextMuted,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 } else {
-                                    onInspectAccount(account)
+                                    IconButton(
+                                        onClick = { onInspectAccount(account) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Info,
+                                            contentDescription = "Info token ${account.label}",
+                                            tint = MuseColors.TextMuted,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MuseColors.TextMuted,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
-                            },
-                            onTileLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (!selectionMode) {
-                                    selectionMode = true
-                                    selectedAccountIds = setOf(account.id)
-                                } else {
-                                    toggleAccountSelection(account)
-                                }
-                            },
-                            onEnterClick = { onOpenAccount(account) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    repeat(3 - rowItems.size) {
-                        Spacer(modifier = Modifier.weight(1f))
+                            }
+                            if (index < filteredAccounts.lastIndex) {
+                                HorizontalDivider(
+                                    color = MuseColors.BorderSubtle,
+                                    modifier = Modifier.padding(start = 68.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -807,10 +888,10 @@ private fun AccountsPage(
             .padding(bottom = 92.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MuseColors.SurfaceWhite,
             border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-            shadowElevation = 8.dp,
+            shadowElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -899,6 +980,11 @@ private fun AccountsPage(
             onDelete = {
                 cardOptionsAccount = null
                 onDeleteRequest(target)
+            },
+            onSelectMultiple = {
+                cardOptionsAccount = null
+                selectionMode = true
+                selectedAccountIds = setOf(target.id)
             }
         )
     }
@@ -912,12 +998,13 @@ private fun AccountOptionsSheet(
     onOpenAccount: () -> Unit,
     onRename: () -> Unit,
     onResetSession: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onSelectMultiple: () -> Unit = {}
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MuseColors.SurfaceWhite,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     ) {
         Column(
             modifier = Modifier
@@ -953,6 +1040,11 @@ private fun AccountOptionsSheet(
                 icon = Icons.Rounded.Refresh,
                 label = "Reset sesi",
                 onClick = onResetSession
+            )
+            AccountOptionRow(
+                icon = Icons.Rounded.Check,
+                label = "Pilih beberapa akun",
+                onClick = onSelectMultiple
             )
             AccountOptionRow(
                 icon = Icons.Rounded.DeleteOutline,
@@ -1002,612 +1094,6 @@ private fun AccountOptionRow(
 }
 
 @Composable
-private fun SwipeableAccountCardDeck(
-    accounts: List<MuseAccount>,
-    frontIndex: Int,
-    warmAccountIds: Set<String>,
-    onSwipeNext: () -> Unit,
-    onSwipePrev: () -> Unit,
-    onSelectIndex: (Int) -> Unit,
-    onInspectFront: (MuseAccount) -> Unit,
-    onEnterAccount: (MuseAccount) -> Unit,
-    onEditAvatar: (MuseAccount) -> Unit,
-    onCardLongPress: (MuseAccount) -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    val scope = rememberCoroutineScope()
-    val dragY = remember { Animatable(0f) }
-    val density = LocalDensity.current
-    val swipeThresholdPx = with(density) { 54.dp.toPx() }
-    val throwDistancePx = with(density) { 170.dp.toPx() }
-
-    val frontAccount = accounts[frontIndex]
-    val (frontStartColor, frontEndColor) = cardGradientColors(frontAccount.accentId)
-    val visibleDepth = minOf(accounts.size, 3)
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(258.dp),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            // Soft blurred ambient gradient shadow beneath the front card (matches reference glow)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.84f)
-                    .height(64.dp)
-                    .offset(y = 10.dp)
-                    .blur(26.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                frontStartColor.copy(alpha = 0.45f),
-                                frontEndColor.copy(alpha = 0.45f)
-                            )
-                        )
-                    )
-            )
-
-            // Draw stacked cards from back-most to front (depth = 2, 1, 0)
-            for (depth in (visibleDepth - 1) downTo 0) {
-                val accountIndex = (frontIndex + depth) % accounts.size
-                val account = accounts[accountIndex]
-                val isFront = depth == 0
-                val isWarm = account.id in warmAccountIds
-                val dragProgress = (abs(dragY.value) / swipeThresholdPx).coerceIn(0f, 1f)
-
-                val baseOffsetY = (-depth * 22).dp
-                val animatedOffsetY = if (isFront) 0.dp else baseOffsetY + (18.dp * dragProgress)
-                val baseScale = 1f - (depth * 0.065f)
-                val animatedScale = if (isFront) {
-                    1f - (0.04f * dragProgress)
-                } else {
-                    baseScale + (0.055f * dragProgress)
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(206.dp)
-                        .offset(y = animatedOffsetY)
-                        .offset {
-                            if (isFront) IntOffset(0, dragY.value.roundToInt()) else IntOffset.Zero
-                        }
-                        .graphicsLayer {
-                            scaleX = animatedScale
-                            scaleY = animatedScale
-                            if (isFront) {
-                                alpha = (1f - (abs(dragY.value) / (throwDistancePx * 1.4f))).coerceIn(0.35f, 1f)
-                            }
-                        }
-                        .then(
-                            if (isFront && accounts.size > 1) {
-                                Modifier.pointerInput(frontIndex, accounts.size) {
-                                    detectVerticalDragGestures(
-                                        onDragEnd = {
-                                            scope.launch {
-                                                val current = dragY.value
-                                                when {
-                                                    current < -swipeThresholdPx -> {
-                                                        dragY.animateTo(-throwDistancePx, tween(120))
-                                                        onSwipeNext()
-                                                        dragY.snapTo(0f)
-                                                    }
-                                                    current > swipeThresholdPx -> {
-                                                        dragY.animateTo(throwDistancePx, tween(120))
-                                                        onSwipePrev()
-                                                        dragY.snapTo(0f)
-                                                    }
-                                                    else -> {
-                                                        dragY.animateTo(
-                                                            0f,
-                                                            spring(
-                                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                                stiffness = Spring.StiffnessMedium
-                                                            )
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onDragCancel = {
-                                            scope.launch {
-                                                dragY.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-                                            }
-                                        }
-                                    ) { change, dragAmount ->
-                                        change.consume()
-                                        scope.launch {
-                                            val clamped = (dragY.value + dragAmount).coerceIn(-throwDistancePx, throwDistancePx)
-                                            dragY.snapTo(clamped)
-                                        }
-                                    }
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
-                ) {
-                    WalletAccountCard(
-                        account = account,
-                        isFront = isFront,
-                        isWarmInRam = isWarm,
-                        onCardClick = {
-                            if (isFront) {
-                                onInspectFront(account)
-                            } else {
-                                onSelectIndex(accountIndex)
-                            }
-                        },
-                        onEnterClick = { onEnterAccount(account) },
-                        onAvatarClick = {
-                            if (isFront) onEditAvatar(account) else onSelectIndex(accountIndex)
-                        },
-                        onCardLongClick = {
-                            if (!isFront) onSelectIndex(accountIndex)
-                            onCardLongPress(account)
-                        }
-                    )
-                }
-            }
-        }
-
-        // Deck controls & position indicator
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                accounts.forEachIndexed { idx, _ ->
-                    val active = idx == frontIndex
-                    Box(
-                        modifier = Modifier
-                            .height(6.dp)
-                            .width(if (active) 20.dp else 6.dp)
-                            .clip(CircleShape)
-                            .background(if (active) MuseColors.Accent else MuseColors.SurfaceMuted)
-                            .clickable { onSelectIndex(idx) }
-                    )
-                }
-            }
-
-            if (accounts.size > 1) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "${frontIndex + 1} / ${accounts.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MuseColors.TextMuted
-                    )
-                    Surface(
-                        onClick = onSwipePrev,
-                        shape = CircleShape,
-                        color = MuseColors.SurfaceWhite,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                    ) {
-                        Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.ChevronLeft,
-                                contentDescription = "Kartu sebelumnya",
-                                tint = MuseColors.TextPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = onSwipeNext,
-                        shape = CircleShape,
-                        color = MuseColors.SurfaceWhite,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                    ) {
-                        Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
-                                contentDescription = "Kartu berikutnya",
-                                tint = MuseColors.TextPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun WalletAccountCard(
-    account: MuseAccount,
-    isFront: Boolean,
-    isWarmInRam: Boolean,
-    onCardClick: () -> Unit,
-    onEnterClick: () -> Unit,
-    onAvatarClick: () -> Unit,
-    onCardLongClick: () -> Unit = {}
-) {
-    val (gradStart, gradEnd) = cardGradientColors(account.accentId)
-    val quota = account.usageQuota
-    val weeklyText = quota?.weeklyUsedPercent?.let { used ->
-        "Sisa ${(100 - used).coerceIn(0, 100)}% • Weekly"
-    } ?: "Ketuk kartu utk cek token"
-    val subLine = when {
-        quota?.additionalLeftText?.isNotEmpty() == true -> "Extra: ${quota.additionalLeftText}"
-        quota?.weeklyResetText?.isNotEmpty() == true -> "Reset ${quota.weeklyResetText}"
-        account.unreadCount > 0 -> "${account.unreadCount} pesan masuk"
-        account.pendingApprovalsCount > 0 -> "${account.pendingApprovalsCount} approval menunggu"
-        !account.detectedName.isNullOrBlank() -> account.detectedName
-        else -> "${account.openCount}x dibuka • ${account.lastOpenedText}"
-    }
-
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-        shadowElevation = if (isFront) 6.dp else 1.dp,
-        modifier = Modifier
-            .fillMaxSize()
-            .combinedClickable(
-                onClick = onCardClick,
-                onLongClick = onCardLongClick
-            )
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = listOf(gradStart, gradEnd)
-                    )
-                )
-        ) {
-            // Subtle watermark typography (inspired by "SB" on the reference card)
-            Text(
-                text = account.initials,
-                style = MaterialTheme.typography.displaySmall.copy(
-                    fontSize = 86.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-3).sp
-                ),
-                color = Color.White.copy(alpha = 0.14f),
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 14.dp, bottom = 22.dp)
-            )
-
-            // Top card content: Avatar + Name + Live badge
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .padding(horizontal = 18.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable(onClick = onAvatarClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AccountAvatar(
-                        account = account,
-                        size = 44.dp,
-                        showLiveDot = isWarmInRam
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = account.label,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (isWarmInRam) "Aktif di RAM • muse.ai" else "muse.ai",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.85f),
-                        maxLines = 1
-                    )
-                }
-
-                if (account.unreadCount > 0) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MuseColors.StatusDanger,
-                        border = BorderStroke(1.5.dp, Color.White)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MarkChatUnread,
-                                contentDescription = "${account.unreadCount} pesan baru",
-                                tint = Color.White,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "${account.unreadCount}",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = Color.White
-                            )
-                        }
-                    }
-                } else if (isWarmInRam) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.22f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
-                    ) {
-                        Text(
-                            text = "AKTIF",
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            // Frosted blur lower strip (matching the reference VISA card's blurred glass lower band)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(78.dp)
-                    .align(Alignment.BottomCenter)
-            ) {
-                // Blurred frosted backdrop layer
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur(18.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.30f),
-                                    gradEnd.copy(alpha = 0.35f),
-                                    Color.White.copy(alpha = 0.24f)
-                                )
-                            )
-                        )
-                )
-                // Crisp frosted tint + top hairline
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.16f))
-                )
-                HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.32f),
-                    thickness = 1.dp,
-                    modifier = Modifier.align(Alignment.TopCenter)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = weeklyText,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = subLine,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.88f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    // Dedicated Enter button (only this opens the account directly)
-                    Surface(
-                        onClick = onEnterClick,
-                        shape = CircleShape,
-                        color = Color.White,
-                        shadowElevation = 2.dp,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.NorthEast,
-                                contentDescription = "Masuk ${account.label}",
-                                tint = MuseColors.TextPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactMiniAccountTile(
-    account: MuseAccount,
-    isFrontCard: Boolean,
-    isWarmInRam: Boolean,
-    onTileClick: () -> Unit,
-    onEnterClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    selectionMode: Boolean = false,
-    isMarked: Boolean = false,
-    onTileLongClick: () -> Unit = {}
-) {
-    val (gradStart, _) = cardGradientColors(account.accentId)
-    val caption = account.usageQuota?.weeklyUsedPercent?.let { used ->
-        "Sisa ${(100 - used).coerceIn(0, 100)}%"
-    } ?: if (isWarmInRam) "RAM Aktif" else "${account.openCount}x"
-
-    EditorialCard(
-        onClick = onTileClick,
-        onLongClick = onTileLongClick,
-        shape = RoundedCornerShape(16.dp),
-        containerColor = if (isMarked) MuseColors.AccentSoft else MuseColors.SurfaceWhite,
-        borderColor = when {
-            isMarked -> MuseColors.Accent
-            isFrontCard && !selectionMode -> gradStart
-            else -> MuseColors.BorderSubtle
-        },
-        borderWidth = if (isMarked || (isFrontCard && !selectionMode)) 1.5.dp else 1.dp,
-        modifier = modifier.semantics {
-            selected = isMarked
-        }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Box {
-                    AccountAvatar(account = account, size = 34.dp, showLiveDot = isWarmInRam)
-                    if (account.unreadCount > 0) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MuseColors.StatusDanger,
-                            border = BorderStroke(1.dp, Color.White),
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 6.dp, y = (-4).dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MarkChatUnread,
-                                    contentDescription = "Pesan baru",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(10.dp)
-                                )
-                                Text(
-                                    text = "${account.unreadCount}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (selectionMode) {
-                    // Penanda centang mode tandai (menggantikan tombol masuk).
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isMarked) MuseColors.Accent else MuseColors.SurfaceSoft,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isMarked) MuseColors.Accent else MuseColors.BorderSubtle
-                        ),
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (isMarked) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = "${account.label} ditandai",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Surface(
-                        onClick = onEnterClick,
-                        shape = CircleShape,
-                        color = if (isFrontCard) gradStart else MuseColors.SurfaceSoft,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.NorthEast,
-                                contentDescription = "Masuk ${account.label}",
-                                tint = if (isFrontCard) Color.White else MuseColors.TextPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(
-                    text = account.label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MuseColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = caption,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = if (isWarmInRam) MuseColors.StatusLiveText else MuseColors.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 private fun AccountTokenPopupDialog(
     account: MuseAccount,
     isWarmInRam: Boolean,
@@ -1624,7 +1110,7 @@ private fun AccountTokenPopupDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MuseColors.SurfaceWhite,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(12.dp),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2048,6 +1534,142 @@ private fun MonitorTabChip(
     }
 }
 
+
+/** Menu samping untuk tablet/layar lebar (>= 600dp), gaya desktop datar. */
+@Composable
+private fun TabletSideNav(
+    selectedTab: HomeTab,
+    totalUnread: Int,
+    hasUpdateAvailable: Boolean,
+    accountCount: Int,
+    installedVersion: String,
+    onTabSelected: (HomeTab) -> Unit,
+    onAddClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(232.dp)
+            .fillMaxHeight()
+            .background(MuseColors.SurfaceWhite)
+            .border(1.dp, MuseColors.BorderSubtle)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 18.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_lulumuse),
+                contentDescription = "Logo Lulumuse",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .border(1.dp, MuseColors.BorderSubtle, RoundedCornerShape(9.dp))
+            )
+            Column {
+                Text(
+                    text = "Lulumuse",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MuseColors.TextPrimary
+                )
+                Text(
+                    text = "Multi-akun Muse",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.TextMuted
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(22.dp))
+        val items = listOf(
+            Triple(HomeTab.ACCOUNTS, Icons.Rounded.Home, "Akun"),
+            Triple(HomeTab.GROUPS, Icons.Rounded.Groups, "Grup"),
+            Triple(HomeTab.MONITOR, Icons.Rounded.QueryStats, "Monitor"),
+            Triple(HomeTab.SETTINGS, Icons.Rounded.Settings, "Pengaturan")
+        )
+        items.forEach { (tab, icon, label) ->
+            val selected = tab == selectedTab
+            val badge = when (tab) {
+                HomeTab.ACCOUNTS -> totalUnread
+                HomeTab.SETTINGS -> if (hasUpdateAvailable) 1 else 0
+                else -> 0
+            }
+            Surface(
+                onClick = { onTabSelected(tab) },
+                shape = RoundedCornerShape(9.dp),
+                color = if (selected) MuseColors.AccentSoft else Color.Transparent,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = if (selected) MuseColors.Accent else MuseColors.TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (selected) MuseColors.AccentText else MuseColors.TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (badge > 0) {
+                        Surface(shape = CircleShape, color = MuseColors.Accent) {
+                            Text(
+                                text = badge.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Surface(
+            onClick = onAddClick,
+            shape = RoundedCornerShape(9.dp),
+            color = MuseColors.Accent,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Tambah Akun",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "v$installedVersion \u00B7 $accountCount akun",
+            style = MaterialTheme.typography.bodySmall,
+            color = MuseColors.TextMuted
+        )
+    }
+}
+
 @Composable
 private fun EditorialBottomNavBar(
     selectedTab: HomeTab,
@@ -2059,10 +1681,10 @@ private fun EditorialBottomNavBar(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(0.dp),
         color = MuseColors.NavBarBg,
         border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-        shadowElevation = 8.dp
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
@@ -2131,14 +1753,14 @@ private fun BottomNavIconItem(
     val tint = if (selected) MuseColors.NavIconActive else MuseColors.NavIconInactive
     val reducedMotion = rememberReducedMotion()
     val iconScale by animateFloatAsState(
-        targetValue = if (selected) 1.18f else 1f,
+        targetValue = if (selected) 1.08f else 1f,
         animationSpec = tween(durationMillis = if (reducedMotion) 0 else 220),
         label = "nav_icon_scale"
     )
     Box(
         modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
+            .size(width = 56.dp, height = 52.dp)
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -2169,14 +1791,12 @@ private fun BottomNavIconItem(
                     )
                 }
             }
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(MuseColors.Accent)
-                )
-            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                color = tint,
+                maxLines = 1
+            )
         }
     }
 }
@@ -2401,7 +2021,7 @@ private fun ChangeAvatarSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Tema Gradien Kartu",
+                    text = "Warna Avatar",
                     style = MaterialTheme.typography.labelLarge,
                     color = MuseColors.TextSecondary
                 )
@@ -2411,12 +2031,11 @@ private fun ChangeAvatarSheet(
                 ) {
                     AccentPreset.entries.forEach { preset ->
                         val isSelected = preset == selectedAccent
-                        val (gStart, gEnd) = cardGradientColors(preset.id)
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(gStart, gEnd)))
+                                .background(preset.color)
                                 .border(
                                     width = if (isSelected) 2.5.dp else 1.dp,
                                     color = if (isSelected) MuseColors.TextPrimary else Color.Transparent,
@@ -2521,7 +2140,7 @@ private fun RenameAccountDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MuseColors.SurfaceWhite,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(12.dp),
         title = {
             Text(
                 text = "Ubah Nama Profil",
@@ -2576,7 +2195,7 @@ private fun ConfirmActionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MuseColors.SurfaceWhite,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(12.dp),
         title = {
             Text(
                 text = title,
@@ -2622,7 +2241,7 @@ private fun AppUpdateDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MuseColors.SurfaceWhite,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(12.dp),
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

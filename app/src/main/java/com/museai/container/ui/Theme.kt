@@ -80,13 +80,13 @@ object MuseColors {
     private fun pick(light: Color, dark: Color): Color = if (isDark) dark else light
 
     // Surfaces
-    val CanvasBg: Color get() = pick(Color(0xFFF4F6FA), Color(0xFF0E1013))
-    val SurfaceWhite: Color get() = pick(Color(0xFFFFFFFF), Color(0xFF1A1D22))
-    val SurfaceSoft: Color get() = pick(Color(0xFFEEF1F7), Color(0xFF22262E))
-    val SurfaceMuted: Color get() = pick(Color(0xFFE1E6F0), Color(0xFF2C313B))
+    val CanvasBg: Color get() = pick(Color(0xFFF7F8FA), Color(0xFF101216))
+    val SurfaceWhite: Color get() = pick(Color(0xFFFFFFFF), Color(0xFF171A1F))
+    val SurfaceSoft: Color get() = pick(Color(0xFFF0F2F5), Color(0xFF1F232A))
+    val SurfaceMuted: Color get() = pick(Color(0xFFE4E8EE), Color(0xFF2A2F37))
 
     // Borders
-    val BorderSubtle: Color get() = pick(Color(0xFFE7EBF3), Color(0xFF2A2F38))
+    val BorderSubtle: Color get() = pick(Color(0xFFE3E7ED), Color(0xFF2A2F37))
     val BorderStrong: Color get() = pick(Color(0xFFD2D8E4), Color(0xFF3A404D))
 
     // Text hierarchy
@@ -95,10 +95,10 @@ object MuseColors {
     val TextMuted: Color get() = pick(Color(0xFF6B7282), Color(0xFF8B93A3))
 
     // Primary Cobalt Accent (aksen tetap sama di kedua mode)
-    val Accent = Color(0xFF2D7FF9)
-    val AccentSoft: Color get() = pick(Color(0xFFEAF2FF), Color(0xFF16283F))
+    val Accent = Color(0xFF0B4FD6)
+    val AccentSoft: Color get() = pick(Color(0xFFE8EFFC), Color(0xFF16283F))
     val AccentBorder: Color get() = pick(Color(0xFFC2DAFE), Color(0xFF2A4A73))
-    val AccentText: Color get() = pick(Color(0xFF1657B8), Color(0xFF8FBEFF))
+    val AccentText: Color get() = pick(Color(0xFF0B4FD6), Color(0xFF8FBEFF))
     val InkOnAccent = Color(0xFFFFFFFF)
 
     // Tombol/chip "tinta" terbalik: latar gelap di mode terang, latar
@@ -109,7 +109,7 @@ object MuseColors {
 
     // Bottom nav bar
     val NavBarBg: Color get() = pick(Color(0xFFFFFFFF), Color(0xFF16181D))
-    val NavIconActive: Color get() = pick(Color(0xFF141519), Color(0xFFF2F4F8))
+    val NavIconActive: Color get() = pick(Color(0xFF0B4FD6), Color(0xFF8FBEFF))
     val NavIconInactive: Color get() = pick(Color(0xFF8C93A4), Color(0xFF7D8592))
 
     // Semantic status tokens
@@ -117,7 +117,7 @@ object MuseColors {
     val StatusLiveBg: Color get() = pick(Color(0xFFE6F7F0), Color(0xFF123527))
     val StatusLiveText: Color get() = pick(Color(0xFF0E6E47), Color(0xFF5ED6A5))
 
-    val StatusInfo = Color(0xFF2D7FF9)
+    val StatusInfo = Color(0xFF0B4FD6)
     val StatusInfoBg: Color get() = pick(Color(0xFFEAF2FF), Color(0xFF16283F))
     val StatusInfoText: Color get() = pick(Color(0xFF1657B8), Color(0xFF8FBEFF))
 
@@ -126,11 +126,11 @@ object MuseColors {
     val StatusDangerText: Color get() = pick(Color(0xFFA31B33), Color(0xFFFF8FA3))
 
     // Chart capsule accents
-    val BarViolet = Color(0xFF8B6CF6)
-    val BarBlue = Color(0xFF2D7FF9)
-    val BarOlive = Color(0xFF22B07D)
-    val BarOchre = Color(0xFFF2994A)
-    val BarOrange = Color(0xFF2D7FF9)
+    val BarViolet = Color(0xFF0B4FD6)
+    val BarBlue = Color(0xFF0B4FD6)
+    val BarOlive = Color(0xFF7A8699)
+    val BarOchre = Color(0xFFB6BECB)
+    val BarOrange = Color(0xFF0B4FD6)
 
     // Dark WebView workspace overlay tokens (selalu gelap di kedua mode)
     val ObsidianBg = Color(0xFF0B0D0F)
@@ -274,7 +274,7 @@ fun MonitorCanvasBackground(
 @Composable
 fun EditorialCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(12.dp),
     containerColor: Color = MuseColors.SurfaceWhite,
     borderColor: Color = MuseColors.BorderSubtle,
     borderWidth: Dp = 1.dp,
@@ -350,15 +350,14 @@ fun AccountAvatar(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .background(account.accentColor.copy(alpha = 0.14f))
-                    .border(1.dp, account.accentColor.copy(alpha = 0.30f), CircleShape),
+                    .background(account.accentColor),
                 contentAlignment = Alignment.Center
             ) {
                 if (iconVector != null) {
                     Icon(
                         imageVector = iconVector,
                         contentDescription = "Avatar ${account.label}",
-                        tint = account.accentColor,
+                        tint = Color.White,
                         modifier = Modifier.size(size * 0.48f)
                     )
                 } else {
@@ -368,7 +367,7 @@ fun AccountAvatar(
                             fontWeight = FontWeight.Bold,
                             fontSize = (size.value * 0.33f).sp
                         ),
-                        color = account.accentColor
+                        color = Color.White
                     )
                 }
             }

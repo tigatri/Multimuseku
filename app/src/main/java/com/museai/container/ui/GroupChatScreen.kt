@@ -139,7 +139,7 @@ fun GroupChatPage(
                 item(key = "group_empty", contentType = "empty") {
                     Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                         EditorialCard(
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(12.dp),
                             containerColor = MuseColors.SurfaceWhite,
                             borderColor = MuseColors.BorderSubtle
                         ) {
@@ -189,7 +189,7 @@ fun GroupChatPage(
                 val lastMessage = messagesByGroup[group.id]?.lastOrNull()
                 Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                     EditorialCard(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(12.dp),
                         containerColor = MuseColors.SurfaceWhite,
                         borderColor = MuseColors.BorderSubtle
                     ) {
@@ -720,7 +720,7 @@ private fun GroupChatRoom(
                 },
                 enabled = !isRunning && members.isNotEmpty(),
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(12.dp),
                 maxLines = 4,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = MuseColors.TextPrimary,

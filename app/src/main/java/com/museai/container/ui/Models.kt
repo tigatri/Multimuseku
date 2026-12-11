@@ -26,12 +26,12 @@ enum class AccentPreset(
     val label: String,
     val color: Color
 ) {
-    ORANGE("emerald", "Oranye", Color(0xFFEC6619)),
-    TEAL("mint", "Hijau", Color(0xFF1F9D55)),
-    CYAN("cyan", "Biru", Color(0xFF2F7CF6)),
-    LAVENDER("lavender", "Ungu", Color(0xFF7C5CFC)),
-    PINK("coral", "Rose", Color(0xFFD9538F)),
-    YELLOW("amber", "Ochre", Color(0xFFB87314));
+    ORANGE("emerald", "Oranye", Color(0xFFC05621)),
+    TEAL("mint", "Hijau", Color(0xFF2F855A)),
+    CYAN("cyan", "Biru", Color(0xFF0B4FD6)),
+    LAVENDER("lavender", "Ungu", Color(0xFF6B5CA5)),
+    PINK("coral", "Rose", Color(0xFFB04A6B)),
+    YELLOW("amber", "Ochre", Color(0xFF9C6B30));
 
     companion object {
         fun fromId(id: String): AccentPreset =

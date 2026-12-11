@@ -36,6 +36,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -100,7 +101,7 @@ fun SettingsPage(
         item(key = "update_card", contentType = "update_card") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(12.dp),
                     containerColor = MuseColors.SurfaceWhite,
                     borderColor = if (availableUpdate != null) MuseColors.AccentBorder else MuseColors.BorderSubtle
                 ) {
@@ -118,10 +119,10 @@ fun SettingsPage(
                             Image(
                                 painter = painterResource(id = R.drawable.ic_lulumuse),
                                 contentDescription = "Lulumuse",
-                                contentScale = ContentScale.Fit,
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .width(72.dp)
-                                    .height(36.dp)
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -229,7 +230,7 @@ fun SettingsPage(
         item(key = "prefs_card", contentType = "prefs_card") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(12.dp),
                     containerColor = MuseColors.SurfaceWhite,
                     borderColor = MuseColors.BorderSubtle
                 ) {
@@ -284,7 +285,7 @@ fun SettingsPage(
         item(key = "memory_card", contentType = "memory_card") {
             Box(modifier = Modifier.padding(horizontal = 18.dp)) {
                 EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(12.dp),
                     containerColor = MuseColors.SurfaceWhite,
                     borderColor = MuseColors.BorderSubtle
                 ) {
