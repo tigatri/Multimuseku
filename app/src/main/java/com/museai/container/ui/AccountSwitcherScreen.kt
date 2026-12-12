@@ -102,6 +102,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -121,6 +128,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
@@ -208,26 +216,84 @@ fun AccountSwitcherScreen(
         accounts.firstOrNull { it.id == avatarEditingAccountId }
     }
 
+    // Pencarian akun bersama: kolom cari di drawer tablet dan di halaman Akun.
+    var accountSearchQuery by rememberSaveable { mutableStateOf("") }
+    // Drawer tablet: pilihan sembunyi diingat antar sesi.
+    val drawerPrefs = androidx.compose.ui.platform.LocalContext.current
+        .getSharedPreferences("muse_app_prefs", android.content.Context.MODE_PRIVATE)
+    var drawerCollapsed by rememberSaveable {
+        mutableStateOf(drawerPrefs.getBoolean("drawer_collapsed", false))
+    }
+    // Kapsul ponsel mengecil saat konten digeser ke bawah.
+    var navMinimized by remember { mutableStateOf(false) }
+    var lastScrollAtMs by remember { mutableStateOf(0L) }
+    val reducedMotionNav = rememberReducedMotion()
+    val navScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!reducedMotionNav) {
+                    when {
+                        available.y < -6f -> {
+                            navMinimized = true
+                            lastScrollAtMs = System.currentTimeMillis()
+                        }
+                        available.y > 6f -> navMinimized = false
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    // Membesar lagi saat geseran berhenti.
+    LaunchedEffect(navMinimized, lastScrollAtMs) {
+        if (navMinimized) {
+            delay(2600)
+            if (System.currentTimeMillis() - lastScrollAtMs >= 2500) navMinimized = false
+        }
+    }
+    // Layer latar untuk blur kaca kapsul/drawer (permukaan kecil saja).
+    val backdropLayer: GraphicsLayer = rememberGraphicsLayer()
+
     MonitorCanvasBackground(modifier = modifier) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             // Tata letak desktop otomatis di tablet/layar lebar.
             val isTablet = maxWidth >= 600.dp
             Row(modifier = Modifier.fillMaxSize()) {
                 if (isTablet) {
-                    TabletSideNav(
+                    TabletGlassDrawer(
                         selectedTab = selectedHomeTab,
                         totalUnread = accounts.sumOf { it.unreadCount },
                         hasUpdateAvailable = availableUpdate != null,
                         accountCount = accounts.size,
-                        installedVersion = installedVersion,
+                        activeCount = accounts.count { it.status == AccountStatus.ACTIVE },
+                        collapsed = drawerCollapsed,
+                        reducedMotion = reducedMotionNav,
+                        searchQuery = accountSearchQuery,
+                        backdropLayer = backdropLayer,
+                        onSearchQueryChange = {
+                            accountSearchQuery = it
+                            if (selectedHomeTab != HomeTab.ACCOUNTS) {
+                                onHomeTabSelected(HomeTab.ACCOUNTS)
+                            }
+                        },
                         onTabSelected = onHomeTabSelected,
-                        onAddClick = onAddAccountClick
+                        onAddClick = onAddAccountClick,
+                        onToggleCollapsed = {
+                            drawerCollapsed = !drawerCollapsed
+                            drawerPrefs.edit()
+                                .putBoolean("drawer_collapsed", drawerCollapsed).apply()
+                        }
                     )
                 }
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxSize()
+                        .nestedScroll(navScrollConnection)
+                        .drawWithContent {
+                            backdropLayer.record { this@drawWithContent.drawContent() }
+                            drawContent()
+                        }
                 ) {
             val reducedMotion = rememberReducedMotion()
             val tabAnimMs = if (reducedMotion) 0 else 250
@@ -260,7 +326,13 @@ fun AccountSwitcherScreen(
                         onRenameRequest = { renamingAccount = it },
                         onResetRequest = { resettingAccount = it },
                         onDeleteRequest = { deletingAccount = it },
-                        onBulkDeleteRequest = { bulkDeletingAccounts = it }
+                        onBulkDeleteRequest = { bulkDeletingAccounts = it },
+                        searchQuery = accountSearchQuery,
+                        onSearchQueryChange = { accountSearchQuery = it },
+                        onSettingsClick = if (isTablet) null else {
+                            { onHomeTabSelected(HomeTab.SETTINGS) }
+                        },
+                        hasUpdateAvailable = availableUpdate != null
                     )
 
                     HomeTab.GROUPS -> GroupChatPage(
@@ -273,7 +345,10 @@ fun AccountSwitcherScreen(
                         onUpdateGroup = onUpdateGroup,
                         onDeleteGroup = onDeleteGroup,
                         onSendMessage = onSendGroupMessage,
-                        onOpenAccount = onOpenAccount
+                        onOpenAccount = onOpenAccount,
+                        onSettingsClick = if (isTablet) null else {
+                            { onHomeTabSelected(HomeTab.SETTINGS) }
+                        }
                     )
 
                     HomeTab.MONITOR -> MonitorTabsPage(
@@ -288,7 +363,10 @@ fun AccountSwitcherScreen(
                         onSyncAccountQuota = onSyncAccountQuota,
                         onCloseWarmTab = onCloseWarmTab,
                         onCloseAllWarmTabs = onCloseAllWarmTabs,
-                        onResetSession = { resettingAccount = it }
+                        onResetSession = { resettingAccount = it },
+                        onSettingsClick = if (isTablet) null else {
+                            { onHomeTabSelected(HomeTab.SETTINGS) }
+                        }
                     )
 
                     HomeTab.SETTINGS -> SettingsPage(
@@ -313,12 +391,18 @@ fun AccountSwitcherScreen(
 
             if (!isTablet) {
                 val totalUnread = remember(accounts) { accounts.sumOf { it.unreadCount } }
-                EditorialBottomNavBar(
+                GlassCapsuleNav(
                     selectedTab = selectedHomeTab,
                     totalUnread = totalUnread,
-                    hasUpdateAvailable = availableUpdate != null,
-                    onTabSelected = onHomeTabSelected,
+                    minimized = navMinimized,
+                    reducedMotion = reducedMotionNav,
+                    backdropLayer = backdropLayer,
+                    onTabSelected = {
+                        navMinimized = false
+                        onHomeTabSelected(it)
+                    },
                     onAddClick = onAddAccountClick,
+                    onExpand = { navMinimized = false },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
@@ -457,9 +541,12 @@ private fun AccountsPage(
     onRenameRequest: (MuseAccount) -> Unit = {},
     onResetRequest: (MuseAccount) -> Unit = {},
     onDeleteRequest: (MuseAccount) -> Unit = {},
-    onBulkDeleteRequest: (List<MuseAccount>) -> Unit = {}
+    onBulkDeleteRequest: (List<MuseAccount>) -> Unit = {},
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    onSettingsClick: (() -> Unit)? = null,
+    hasUpdateAvailable: Boolean = false
 ) {
-    var searchQuery by rememberSaveable { mutableStateOf("") }
     val activeCount = remember(accounts) { accounts.count { it.status == AccountStatus.ACTIVE } }
     val newCount = remember(accounts) { accounts.count { it.status == AccountStatus.NEW } }
     val filteredAccounts = remember(accounts, selectedFilter, searchQuery) {
@@ -569,6 +656,13 @@ private fun AccountsPage(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (onSettingsClick != null) {
+                            GlassSettingsButton(
+                                hasUpdateAvailable = hasUpdateAvailable,
+                                backdropLayer = null,
+                                onClick = onSettingsClick
+                            )
+                        }
                         Surface(
                             onClick = onRefreshTelemetry,
                             shape = CircleShape,
@@ -663,7 +757,7 @@ private fun AccountsPage(
         item(key = "search_bar", contentType = "search") {
             OutlinedTextField(
                 value = searchQuery,
-                onValueChange = { searchQuery = it },
+                onValueChange = onSearchQueryChange,
                 placeholder = { Text("Cari akun", color = MuseColors.TextMuted) },
                 leadingIcon = {
                     Icon(
@@ -675,7 +769,7 @@ private fun AccountsPage(
                 },
                 trailingIcon = if (searchQuery.isNotEmpty()) {
                     {
-                        IconButton(onClick = { searchQuery = "" }) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Hapus pencarian",
@@ -1528,14 +1622,16 @@ private fun MonitorTabsPage(
     onSyncAccountQuota: (MuseAccount) -> Unit,
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
-    onResetSession: (MuseAccount) -> Unit
+    onResetSession: (MuseAccount) -> Unit,
+    onSettingsClick: (() -> Unit)? = null
 ) {
     var sessionsSelected by rememberSaveable { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         LightPageHeader(
             title = "Monitor",
             onRefresh = onRefreshTelemetry,
-            onAddClick = onAddAccountClick
+            onAddClick = onAddAccountClick,
+            onSettingsClick = onSettingsClick
         )
         Row(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
@@ -1892,7 +1988,8 @@ private fun BottomNavIconItem(
 internal fun LightPageHeader(
     title: String,
     onRefresh: () -> Unit,
-    onAddClick: () -> Unit
+    onAddClick: () -> Unit,
+    onSettingsClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -1908,6 +2005,13 @@ internal fun LightPageHeader(
             color = MuseColors.TextPrimary
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onSettingsClick != null) {
+                GlassSettingsButton(
+                    hasUpdateAvailable = false,
+                    backdropLayer = null,
+                    onClick = onSettingsClick
+                )
+            }
             Surface(
                 onClick = onRefresh,
                 shape = CircleShape,

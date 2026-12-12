@@ -13,7 +13,7 @@
 
   <p>
     <a href="https://github.com/tigatri/Multimuseku/releases/latest">
-      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.8.0_%E2%80%A2_~16_MB-0B4FD6?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.8.0" />
+      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.9.0_%E2%80%A2_~16_MB-0B4FD6?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.9.0" />
     </a>
     &nbsp;
     <a href="https://github.com/tigatri/Multimuseku/releases/latest">
@@ -47,7 +47,7 @@ Unduh file installer langsung tanpa perlu build ulang:
 - **Semua Rilis & Catatan Perubahan**: [GitHub Releases](https://github.com/tigatri/Multimuseku/releases)
 
 ### Langkah Pemasangan
-1. Unduh file **`Lulumuse-v1.8.0.apk`** di perangkat Android (minimal Android 8.0 / API 26).
+1. Unduh file **`Lulumuse-v1.9.0.apk`** di perangkat Android (minimal Android 8.0 / API 26).
 2. Buka file APK lalu izinkan pemasangan dari sumber tidak dikenal jika diminta sistem.
 3. Jalankan **Lulumuse**, buat kartu akun baru, dan login ke `https://muse.ai` pada masing-masing profil.
 

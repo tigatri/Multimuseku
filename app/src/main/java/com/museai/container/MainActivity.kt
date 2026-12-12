@@ -17,6 +17,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -43,6 +48,8 @@ import com.museai.container.ui.MuseAccount
 import com.museai.container.ui.MuseUsageQuota
 import com.museai.container.ui.MuseVaultTheme
 import com.museai.container.ui.ThemeMode
+import com.museai.container.ui.GlassCapsuleNav
+import com.museai.container.ui.TabletGlassDrawer
 import com.museai.container.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -309,6 +316,48 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 } else {
+                    // Drawer sembunyi saat WebView (pilihan Arafah): tablet
+                    // drawer mengecil jadi rel ikon, ponsel kapsul mini.
+                    // Membuka drawer manual tetap bisa; kembali ke daftar
+                    // akun memulihkan keadaan drawer sebelumnya.
+                    var workspaceDrawerCollapsed by remember(activeAccountId) {
+                        mutableStateOf(true)
+                    }
+                    var workspaceNavExpanded by remember(activeAccountId) {
+                        mutableStateOf(false)
+                    }
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val isTabletWorkspace = maxWidth >= 600.dp
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            if (isTabletWorkspace) {
+                                TabletGlassDrawer(
+                                    selectedTab = selectedHomeTab,
+                                    totalUnread = accounts.sumOf { it.unreadCount },
+                                    hasUpdateAvailable = availableUpdate != null,
+                                    accountCount = accounts.size,
+                                    activeCount = accounts.count {
+                                        it.status == AccountStatus.ACTIVE
+                                    },
+                                    collapsed = workspaceDrawerCollapsed,
+                                    reducedMotion = false,
+                                    searchQuery = "",
+                                    backdropLayer = null,
+                                    onSearchQueryChange = {},
+                                    onTabSelected = { tab ->
+                                        selectedHomeTab = tab
+                                        returnToHome()
+                                    },
+                                    onAddClick = { showAddSheet = true },
+                                    onToggleCollapsed = {
+                                        workspaceDrawerCollapsed = !workspaceDrawerCollapsed
+                                    }
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            ) {
                     WebViewWorkspaceScreen(
                         activeAccount = activeAccount,
                         allAccounts = accounts,
@@ -383,6 +432,35 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     )
+                            if (!isTabletWorkspace) {
+                                GlassCapsuleNav(
+                                    selectedTab = selectedHomeTab,
+                                    totalUnread = accounts.sumOf { it.unreadCount },
+                                    minimized = !workspaceNavExpanded,
+                                    reducedMotion = false,
+                                    backdropLayer = null,
+                                    onTabSelected = { tab ->
+                                        selectedHomeTab = tab
+                                        returnToHome()
+                                    },
+                                    onAddClick = { showAddSheet = true },
+                                    onExpand = { workspaceNavExpanded = true },
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                )
+                            }
+                            }
+                        }
+                    }
+                    if (showAddSheet) {
+                        AddAccountSheet(
+                            suggestedLabel = accountRepository.nextSuggestedLabel(accounts),
+                            onDismiss = { showAddSheet = false },
+                            onCreateAndOpen = { label, accentId, iconId ->
+                                showAddSheet = false
+                                createAndOpenAccount(label, accentId, iconId)
+                            }
+                        )
+                    }
                 }
                 }
             }

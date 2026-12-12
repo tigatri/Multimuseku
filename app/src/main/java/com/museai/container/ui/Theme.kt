@@ -122,6 +122,15 @@ object MuseColors {
     val NavIconActive: Color get() = pick(Color(0xFF0B4FD6), Color(0xFF8FBEFF))
     val NavIconInactive: Color get() = pick(Color(0xFF8C93A4), Color(0xFF7D8592))
 
+    // Kaca melayang (konsep iOS 27): permukaan tembus pandang di atas
+    // konten, isi WAJIB TextPrimary/TextSecondary/AccentText agar kontras
+    // di kedua mode. Blur latar hanya di kapsul navigasi/drawer kecil.
+    val GlassBg: Color get() = pick(Color(0xB8FFFFFF), Color(0xB81E242C))
+    val GlassBorder: Color get() = pick(Color(0xE6FFFFFF), Color(0x33FFFFFF))
+    val GlassPanel: Color get() = pick(Color(0xD9FFFFFF), Color(0xD91A1F26))
+    val GlassSelectedBg: Color get() = Accent
+    val GlassSelectedInk: Color get() = InkOnAccent
+
     // Semantic status tokens
     val StatusLive = Color(0xFF189E68)
     val StatusLiveBg: Color get() = pick(Color(0xFFE6F7F0), Color(0xFF123527))
@@ -275,7 +284,15 @@ fun MonitorCanvasBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MuseColors.CanvasBg),
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    if (MuseColors.isDark) {
+                        listOf(Color(0xFF10141A), Color(0xFF0C0F13))
+                    } else {
+                        listOf(Color(0xFFF5F8FC), Color(0xFFE7EEF7))
+                    }
+                )
+            ),
         content = content
     )
 }
@@ -284,9 +301,9 @@ fun MonitorCanvasBackground(
 @Composable
 fun EditorialCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp),
-    containerColor: Color = MuseColors.SurfaceWhite,
-    borderColor: Color = MuseColors.BorderSubtle,
+    shape: Shape = RoundedCornerShape(18.dp),
+    containerColor: Color = MuseColors.GlassPanel,
+    borderColor: Color = MuseColors.GlassBorder,
     borderWidth: Dp = 1.dp,
     shadowElevation: Dp = 0.dp,
     onClick: (() -> Unit)? = null,

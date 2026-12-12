@@ -87,7 +87,8 @@ fun GroupChatPage(
     onDeleteGroup: (ChatGroup) -> Unit,
     onSendMessage: (ChatGroup, String) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSettingsClick: (() -> Unit)? = null
 ) {
     var openGroupId by remember { mutableStateOf<String?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -122,7 +123,8 @@ fun GroupChatPage(
                 LightPageHeader(
                     title = "Grup Chat",
                     onRefresh = {},
-                    onAddClick = { showCreateDialog = true }
+                    onAddClick = { showCreateDialog = true },
+                    onSettingsClick = onSettingsClick
                 )
             }
             item(key = "group_hint", contentType = "hint") {
