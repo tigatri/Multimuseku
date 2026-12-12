@@ -27,7 +27,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.speech.RecognizerIntent
+import android.util.Base64
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
@@ -52,9 +66,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +82,9 @@ import com.museai.container.GroupChatEngine
 import com.museai.container.GroupChatMessage
 import com.museai.container.GroupMessageStatus
 import com.museai.container.GroupSenderType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -85,7 +104,7 @@ fun GroupChatPage(
     onCreateGroup: (String, List<String>) -> Unit,
     onUpdateGroup: (ChatGroup, String, List<String>) -> Unit,
     onDeleteGroup: (ChatGroup) -> Unit,
-    onSendMessage: (ChatGroup, String) -> Unit,
+    onSendMessage: (ChatGroup, String, GroupChatEngine.GroupAttachment?) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     modifier: Modifier = Modifier,
     onSettingsClick: (() -> Unit)? = null
@@ -109,7 +128,7 @@ fun GroupChatPage(
             onEditMembers = { editingMembersGroup = openGroup },
             onRenameGroup = { renamingGroup = openGroup },
             onDeleteGroup = { deletingGroup = openGroup },
-            onSendMessage = { text -> onSendMessage(openGroup, text) },
+            onSendMessage = { text, attachment -> onSendMessage(openGroup, text, attachment) },
             onOpenAccount = onOpenAccount,
             modifier = modifier
         )
@@ -473,7 +492,7 @@ private fun GroupChatRoom(
     onEditMembers: () -> Unit,
     onRenameGroup: () -> Unit,
     onDeleteGroup: () -> Unit,
-    onSendMessage: (String) -> Unit,
+    onSendMessage: (String, GroupChatEngine.GroupAttachment?) -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -482,6 +501,121 @@ private fun GroupChatRoom(
     }
     var input by remember(group.id) { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var attachment by remember(group.id) {
+        mutableStateOf<GroupChatEngine.GroupAttachment?>(null)
+    }
+    var isListening by remember { mutableStateOf(false) }
+    var isReadingFile by remember { mutableStateOf(false) }
+
+    // Dikte suara Bahasa Indonesia: hasil masuk kotak tulis untuk diedit.
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        isListening = false
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isNotEmpty()) {
+                input = if (input.isBlank()) spoken else "$input $spoken"
+            }
+        }
+    }
+    fun launchSpeech() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Bicara sekarang…")
+        }
+        runCatching {
+            isListening = true
+            speechLauncher.launch(intent)
+        }.onFailure {
+            isListening = false
+            Toast.makeText(
+                context,
+                "Dikte suara tidak tersedia di perangkat ini.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchSpeech()
+        } else {
+            Toast.makeText(
+                context,
+                "Izin mikrofon ditolak. Aktifkan di Pengaturan aplikasi " +
+                    "untuk memakai dikte suara.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+    fun onMicClick() {
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) launchSpeech()
+        else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    // Lampiran file grup: pemilih sistem, batas 20 MB.
+    val fileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isReadingFile = true
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val resolver = context.contentResolver
+                    var name = "lampiran"
+                    var size = -1L
+                    resolver.query(uri, null, null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (nameIdx >= 0) name = cursor.getString(nameIdx) ?: name
+                            if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                                size = cursor.getLong(sizeIdx)
+                            }
+                        }
+                    }
+                    if (size > MAX_ATTACHMENT_BYTES) {
+                        return@runCatching null to
+                            "File \"$name\" terlalu besar (maks 20 MB)."
+                    }
+                    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: return@runCatching null to "File tidak bisa dibaca."
+                    if (bytes.size > MAX_ATTACHMENT_BYTES) {
+                        return@runCatching null to
+                            "File \"$name\" terlalu besar (maks 20 MB)."
+                    }
+                    GroupChatEngine.GroupAttachment(
+                        name = name,
+                        mimeType = resolver.getType(uri) ?: "application/octet-stream",
+                        sizeBytes = bytes.size.toLong(),
+                        base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    ) to null
+                }.getOrElse { null to "File tidak bisa dibaca: ${it.message}" }
+            }
+            isReadingFile = false
+            val (file, error) = loaded
+            if (file != null) {
+                attachment = file
+            } else {
+                Toast.makeText(context, error ?: "File gagal dilampirkan.", Toast.LENGTH_LONG)
+                    .show()
+            }
+        }
+    }
 
     LaunchedEffect(messages.size, isRunning) {
         if (messages.isNotEmpty()) {
@@ -712,6 +846,96 @@ private fun GroupChatRoom(
             }
         }
 
+        // Chip lampiran + indikator mendengarkan
+        if (attachment != null || isListening || isReadingFile) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isListening) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MuseColors.StatusDangerBg,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp, MuseColors.StatusDanger
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(MuseColors.StatusDanger)
+                            )
+                            Text(
+                                text = "Mendengarkan… bicara sekarang",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MuseColors.StatusDangerText
+                            )
+                        }
+                    }
+                }
+                if (isReadingFile) {
+                    Text(
+                        text = "Membaca file…",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MuseColors.TextSecondary
+                    )
+                }
+                attachment?.let { file ->
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MuseColors.GlassPanel,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp, MuseColors.GlassBorder
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.AttachFile,
+                                contentDescription = null,
+                                tint = MuseColors.AccentText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = file.name + " \u00B7 " +
+                                    formatAttachmentSize(file.sizeBytes),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MuseColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 200.dp)
+                            )
+                            IconButton(
+                                onClick = { attachment = null },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Hapus lampiran",
+                                    tint = MuseColors.TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Kotak tulis + kirim (di atas bilah navigasi bawah)
         Row(
             modifier = Modifier
@@ -719,6 +943,44 @@ private fun GroupChatRoom(
                 .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
             verticalAlignment = Alignment.Bottom
         ) {
+            Surface(
+                onClick = { if (!isRunning) fileLauncher.launch(arrayOf("*/*")) },
+                shape = CircleShape,
+                color = MuseColors.GlassPanel,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MuseColors.GlassBorder),
+                modifier = Modifier.size(46.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.AttachFile,
+                        contentDescription = "Lampirkan file",
+                        tint = MuseColors.AccentText,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            Surface(
+                onClick = { if (!isRunning && !isListening) onMicClick() },
+                shape = CircleShape,
+                color = if (isListening) MuseColors.StatusDanger else MuseColors.GlassPanel,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MuseColors.GlassBorder),
+                modifier = Modifier.size(46.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Rounded.Mic,
+                        contentDescription = "Dikte suara",
+                        tint = if (isListening) {
+                            MuseColors.InkOnDanger
+                        } else {
+                            MuseColors.AccentText
+                        },
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(6.dp))
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
@@ -747,13 +1009,18 @@ private fun GroupChatRoom(
             Surface(
                 onClick = {
                     val text = input.trim()
-                    if (text.isNotEmpty() && !isRunning) {
+                    if ((text.isNotEmpty() || attachment != null) && !isRunning) {
                         input = ""
-                        onSendMessage(text)
+                        val file = attachment
+                        attachment = null
+                        onSendMessage(
+                            text.ifEmpty { "Lihat lampiran ini." },
+                            file
+                        )
                     }
                 },
                 shape = CircleShape,
-                color = if (input.isNotBlank() && !isRunning) {
+                color = if ((input.isNotBlank() || attachment != null) && !isRunning) {
                     MuseColors.Accent
                 } else {
                     MuseColors.SurfaceMuted
@@ -764,7 +1031,7 @@ private fun GroupChatRoom(
                     Icon(
                         Icons.AutoMirrored.Rounded.Send,
                         contentDescription = "Kirim ke grup",
-                        tint = if (input.isNotBlank() && !isRunning) {
+                        tint = if ((input.isNotBlank() || attachment != null) && !isRunning) {
                             MuseColors.InkOnAccent
                         } else {
                             MuseColors.TextMuted
@@ -805,11 +1072,22 @@ private fun GroupMessageBubble(
                             .background(MuseColors.Accent)
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        Text(
-                            text = message.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MuseColors.InkOnAccent
-                        )
+                        Column {
+                            if (!message.attachmentName.isNullOrBlank()) {
+                                Text(
+                                    text = "\uD83D\uDCCE " + message.attachmentName,
+                                    style = MaterialTheme.typography.labelMedium
+                                        .copy(fontWeight = FontWeight.Bold),
+                                    color = MuseColors.InkOnAccent
+                                )
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            Text(
+                                text = message.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MuseColors.InkOnAccent
+                            )
+                        }
                     }
                     Text(
                         text = timeText,
@@ -922,4 +1200,13 @@ private fun AccountInitialAvatar(account: MuseAccount, size: androidx.compose.ui
             color = MuseColors.InkOnAccent
         )
     }
+}
+
+
+private const val MAX_ATTACHMENT_BYTES = 20L * 1024 * 1024
+
+private fun formatAttachmentSize(bytes: Long): String = when {
+    bytes >= 1024 * 1024 -> String.format(Locale("id", "ID"), "%.1f MB", bytes / 1048576.0)
+    bytes >= 1024 -> String.format(Locale("id", "ID"), "%.0f KB", bytes / 1024.0)
+    else -> "$bytes B"
 }

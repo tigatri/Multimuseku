@@ -39,7 +39,16 @@ class GroupChatEngine(
         val account: MuseAccount,
         val phase: MemberPhase,
         val replyText: String? = null,
-        val errorText: String? = null
+        val errorText: String? = null,
+        val attachmentError: String? = null
+    )
+
+    /** Lampiran file grup: isi base64 siap suntik ke halaman muse.ai. */
+    data class GroupAttachment(
+        val name: String,
+        val mimeType: String,
+        val sizeBytes: Long,
+        val base64: String
     )
 
     /**
@@ -51,6 +60,7 @@ class GroupChatEngine(
         context: Context,
         targets: List<MuseAccount>,
         text: String,
+        attachment: GroupAttachment? = null,
         onPhase: (MuseAccount, MemberPhase) -> Unit
     ): List<MemberResult> {
         // Jaga WebView semua anggota tetap hangat selama ronde berjalan.
@@ -67,7 +77,7 @@ class GroupChatEngine(
                 targets.mapIndexed { index, account ->
                     async {
                         delay(index * STAGGER_MS)
-                        sendAndAwaitReply(account, text, onPhase)
+                        sendAndAwaitReply(account, text, attachment, onPhase)
                     }
                 }.awaitAll()
             }
@@ -79,6 +89,7 @@ class GroupChatEngine(
     private suspend fun sendAndAwaitReply(
         account: MuseAccount,
         text: String,
+        attachment: GroupAttachment?,
         onPhase: (MuseAccount, MemberPhase) -> Unit
     ): MemberResult {
         onPhase(account, MemberPhase.SENDING)
@@ -94,6 +105,21 @@ class GroupChatEngine(
             )
         }
 
+        // Lampiran dulu: suntikkan file ke input[type=file] halaman.
+        // Bila gagal, teks tetap dikirim dan kegagalan dilaporkan.
+        var attachmentError: String? = null
+        if (attachment != null) {
+            val attached = attachFile(account.id, attachment)
+            if (!attached) {
+                attachmentError = "Lampiran \"${attachment.name}\" gagal diunggah " +
+                    "ke akun ${account.label}. Teks tetap dikirim; ketuk akun " +
+                    "untuk membuka sesi dan unggah manual."
+            } else {
+                // Beri waktu halaman memproses unggahan sebelum teks dikirim.
+                delay(ATTACH_SETTLE_MS)
+            }
+        }
+
         // Catat keadaan sebelum kirim agar balasan baru bisa dikenali.
         val before = probe(account.id)
 
@@ -103,7 +129,8 @@ class GroupChatEngine(
             return MemberResult(
                 account, MemberPhase.FAILED,
                 errorText = "Gagal mengirim pesan ke akun ini. " +
-                    "Ketuk untuk membuka sesi dan kirim manual."
+                    "Ketuk untuk membuka sesi dan kirim manual.",
+                attachmentError = attachmentError
             )
         }
 
@@ -111,12 +138,16 @@ class GroupChatEngine(
         val reply = awaitReply(account.id, before)
         return if (reply != null) {
             onPhase(account, MemberPhase.DONE)
-            MemberResult(account, MemberPhase.DONE, replyText = reply)
+            MemberResult(
+                account, MemberPhase.DONE,
+                replyText = reply, attachmentError = attachmentError
+            )
         } else {
             onPhase(account, MemberPhase.TIMEOUT)
             MemberResult(
                 account, MemberPhase.TIMEOUT,
-                errorText = "Tidak ada balasan terbaca. Ketuk untuk membuka sesi dan melihat langsung."
+                errorText = "Tidak ada balasan terbaca. Ketuk untuk membuka sesi dan melihat langsung.",
+                attachmentError = attachmentError
             )
         }
     }
@@ -186,6 +217,60 @@ class GroupChatEngine(
         }.getOrNull()
     }
 
+    /**
+     * Suntikkan file ke halaman: base64 dikirim per potongan 256 KB agar
+     * evaluateJavascript tidak menerima satu string raksasa, lalu dibuat
+     * File lewat DataTransfer dan di-dispatch ke input[type=file].
+     */
+    private suspend fun attachFile(accountId: String, attachment: GroupAttachment): Boolean {
+        val init = evalJson(
+            accountId,
+            "(function(){ window.__museAttachParts = []; " +
+                "return JSON.stringify({ok:true}); })()"
+        )
+        if (init?.optBoolean("ok") != true) return false
+        val chunks = attachment.base64.chunked(ATTACH_CHUNK_CHARS)
+        for (chunk in chunks) {
+            val quoted = JSONObject.quote(chunk)
+            val pushed = evalJson(
+                accountId,
+                "(function(){ window.__museAttachParts.push($quoted); " +
+                    "return JSON.stringify({ok:true}); })()"
+            )
+            if (pushed?.optBoolean("ok") != true) return false
+        }
+        val name = JSONObject.quote(attachment.name)
+        val mime = JSONObject.quote(attachment.mimeType)
+        val done = evalJson(accountId, attachFinalizeScript(name, mime))
+        return done?.optBoolean("ok") == true
+    }
+
+    private fun attachFinalizeScript(nameQuoted: String, mimeQuoted: String): String {
+        return """
+        (function(){
+          try {
+            var inputs = document.querySelectorAll('input[type="file"]');
+            if (!inputs.length) return JSON.stringify({ok:false, reason:'no-file-input'});
+            var input = inputs[inputs.length - 1];
+            var b64 = (window.__museAttachParts || []).join('');
+            window.__museAttachParts = [];
+            var bin = atob(b64);
+            var bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            var file = new File([bytes], $nameQuoted, {type: $mimeQuoted});
+            var dt = new DataTransfer();
+            dt.items.add(file);
+            input.files = dt.files;
+            input.dispatchEvent(new Event('input', {bubbles:true}));
+            input.dispatchEvent(new Event('change', {bubbles:true}));
+            return JSON.stringify({ok:true, size: file.size});
+          } catch (e) {
+            return JSON.stringify({ok:false, reason:String(e)});
+          }
+        })()
+        """.trimIndent()
+    }
+
     private fun sendScript(text: String): String {
         val quoted = JSONObject.quote(text)
         return """
@@ -232,6 +317,8 @@ class GroupChatEngine(
         private const val PAGE_READY_TIMEOUT_MS = 45_000L
         private const val REPLY_TIMEOUT_MS = 120_000L
         private const val STABLE_POLLS_NEEDED = 2
+        private const val ATTACH_CHUNK_CHARS = 262_144
+        private const val ATTACH_SETTLE_MS = 1_500L
 
         /**
          * Heuristik DOM muse.ai. Urutan selektor = dari paling spesifik ke

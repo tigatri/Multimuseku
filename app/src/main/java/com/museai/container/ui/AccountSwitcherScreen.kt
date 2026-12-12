@@ -199,7 +199,7 @@ fun AccountSwitcherScreen(
     onCreateGroup: (String, List<String>) -> Unit = { _, _ -> },
     onUpdateGroup: (ChatGroup, String, List<String>) -> Unit = { _, _, _ -> },
     onDeleteGroup: (ChatGroup) -> Unit = {},
-    onSendGroupMessage: (ChatGroup, String) -> Unit = { _, _ -> },
+    onSendGroupMessage: (ChatGroup, String, GroupChatEngine.GroupAttachment?) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var inspectingAccountId by remember { mutableStateOf<String?>(null) }

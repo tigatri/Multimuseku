@@ -302,7 +302,9 @@ class MainActivity : ComponentActivity() {
                         onCreateGroup = { name, memberIds -> createGroup(name, memberIds) },
                         onUpdateGroup = { group, name, memberIds -> updateGroup(group, name, memberIds) },
                         onDeleteGroup = { group -> deleteGroup(group) },
-                        onSendGroupMessage = { group, text -> sendGroupMessage(group, text) }
+                        onSendGroupMessage = { group, text, attachment ->
+                            sendGroupMessage(group, text, attachment)
+                        }
                     )
 
                     if (showAddSheet) {
@@ -848,7 +850,11 @@ class MainActivity : ComponentActivity() {
      * Kirim pesan grup: @nama akun mengarahkan ke anggota tertentu,
      * tanpa sebutan berarti semua anggota. Satu ronde per grup dalam satu waktu.
      */
-    private fun sendGroupMessage(group: ChatGroup, text: String) {
+    private fun sendGroupMessage(
+        group: ChatGroup,
+        text: String,
+        attachment: GroupChatEngine.GroupAttachment? = null
+    ) {
         if (group.id in runningGroupIds) return
         val members = accounts.filter { it.id in group.memberAccountIds }
         if (members.isEmpty()) {
@@ -870,7 +876,8 @@ class MainActivity : ComponentActivity() {
                 groupId = group.id,
                 senderType = GroupSenderType.USER,
                 text = text,
-                timestampEpochMs = System.currentTimeMillis()
+                timestampEpochMs = System.currentTimeMillis(),
+                attachmentName = attachment?.name
             )
         )
         runningGroupIds = runningGroupIds + group.id
@@ -886,12 +893,26 @@ class MainActivity : ComponentActivity() {
                     context = this@MainActivity,
                     targets = targets,
                     text = text,
+                    attachment = attachment,
                     onPhase = { account, phase ->
                         groupMemberPhases = groupMemberPhases +
                             ("${group.id}:${account.id}" to phase)
                     }
                 )
                 results.forEach { result ->
+                    result.attachmentError?.let { attachError ->
+                        appendGroupMessage(
+                            GroupChatMessage(
+                                id = groupChatRepository.newMessageId(),
+                                groupId = group.id,
+                                senderType = GroupSenderType.ACCOUNT,
+                                accountId = result.account.id,
+                                text = attachError,
+                                timestampEpochMs = System.currentTimeMillis(),
+                                status = GroupMessageStatus.FAILED
+                            )
+                        )
+                    }
                     appendGroupMessage(
                         GroupChatMessage(
                             id = groupChatRepository.newMessageId(),

@@ -33,7 +33,8 @@ data class GroupChatMessage(
     val accountId: String? = null,
     val text: String,
     val timestampEpochMs: Long,
-    val status: GroupMessageStatus = GroupMessageStatus.SENT
+    val status: GroupMessageStatus = GroupMessageStatus.SENT,
+    val attachmentName: String? = null
 )
 
 class GroupChatRepository(context: Context) {
@@ -102,7 +103,9 @@ class GroupChatRepository(context: Context) {
                             timestampEpochMs = obj.optLong("timestampEpochMs", 0L),
                             status = runCatching {
                                 GroupMessageStatus.valueOf(obj.optString("status", "SENT"))
-                            }.getOrDefault(GroupMessageStatus.SENT)
+                            }.getOrDefault(GroupMessageStatus.SENT),
+                            attachmentName = obj.optString("attachmentName", "")
+                                .takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -123,6 +126,9 @@ class GroupChatRepository(context: Context) {
                     put("text", message.text)
                     put("timestampEpochMs", message.timestampEpochMs)
                     put("status", message.status.name)
+                    if (!message.attachmentName.isNullOrBlank()) {
+                        put("attachmentName", message.attachmentName)
+                    }
                 }
             )
         }
