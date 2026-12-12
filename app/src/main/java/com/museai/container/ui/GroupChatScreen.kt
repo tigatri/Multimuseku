@@ -137,7 +137,15 @@ fun GroupChatPage(
             }
             if (groups.isEmpty()) {
                 item(key = "group_empty", contentType = "empty") {
-                    Box(modifier = Modifier.padding(horizontal = 18.dp)) {
+                    Box(
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = androidx.compose.animation.core.tween(250),
+                            placementSpec = androidx.compose.animation.core.tween(320),
+                            fadeOutSpec = androidx.compose.animation.core.tween(280)
+                        )
+                        .padding(horizontal = 14.dp)
+                ) {
                         EditorialCard(
                             shape = RoundedCornerShape(12.dp),
                             containerColor = MuseColors.SurfaceWhite,
@@ -187,7 +195,7 @@ fun GroupChatPage(
             items(groups, key = { it.id }, contentType = { "group" }) { group ->
                 val members = accounts.filter { it.id in group.memberAccountIds }
                 val lastMessage = messagesByGroup[group.id]?.lastOrNull()
-                Box(modifier = Modifier.padding(horizontal = 18.dp)) {
+                Box(modifier = Modifier.padding(horizontal = 14.dp)) {
                     EditorialCard(
                         shape = RoundedCornerShape(12.dp),
                         containerColor = MuseColors.SurfaceWhite,
@@ -247,7 +255,7 @@ fun GroupChatPage(
                             }
                             if (group.id in runningGroupIds) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(14.dp),
                                     strokeWidth = 2.dp,
                                     color = MuseColors.Accent
                                 )
@@ -788,8 +796,8 @@ private fun GroupMessageBubble(
                             .widthIn(max = 300.dp)
                             .clip(
                                 RoundedCornerShape(
-                                    topStart = 18.dp, topEnd = 18.dp,
-                                    bottomStart = 18.dp, bottomEnd = 4.dp
+                                    topStart = 14.dp, topEnd = 14.dp,
+                                    bottomStart = 14.dp, bottomEnd = 4.dp
                                 )
                             )
                             .background(MuseColors.Accent)
@@ -829,7 +837,7 @@ private fun GroupMessageBubble(
                             Icons.Rounded.Groups,
                             contentDescription = null,
                             tint = MuseColors.TextMuted,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
@@ -839,15 +847,15 @@ private fun GroupMessageBubble(
                         text = account?.label ?: "Akun terhapus",
                         style = MaterialTheme.typography.labelMedium
                             .copy(fontWeight = FontWeight.Bold),
-                        color = account?.accentColor ?: MuseColors.TextMuted
+                        color = MuseColors.TextPrimary
                     )
                     Box(
                         modifier = Modifier
                             .widthIn(max = 300.dp)
                             .clip(
                                 RoundedCornerShape(
-                                    topStart = 4.dp, topEnd = 18.dp,
-                                    bottomStart = 18.dp, bottomEnd = 18.dp
+                                    topStart = 4.dp, topEnd = 14.dp,
+                                    bottomStart = 14.dp, bottomEnd = 14.dp
                                 )
                             )
                             .background(
@@ -859,8 +867,8 @@ private fun GroupMessageBubble(
                                 if (isError) MuseColors.StatusDangerBg
                                 else MuseColors.BorderSubtle,
                                 RoundedCornerShape(
-                                    topStart = 4.dp, topEnd = 18.dp,
-                                    bottomStart = 18.dp, bottomEnd = 18.dp
+                                    topStart = 4.dp, topEnd = 14.dp,
+                                    bottomStart = 14.dp, bottomEnd = 14.dp
                                 )
                             )
                             .then(
@@ -909,7 +917,7 @@ private fun AccountInitialAvatar(account: MuseAccount, size: androidx.compose.ui
                 fontWeight = FontWeight.Bold,
                 fontSize = (size.value * 0.38f).sp
             ),
-            color = Color.White
+            color = MuseColors.InkOnAccent
         )
     }
 }

@@ -154,7 +154,7 @@ fun SettingsPage(
                                 },
                                 enabled = !isCheckingUpdate,
                                 shape = CircleShape,
-                                color = if (availableUpdate != null) MuseColors.Accent else MuseColors.TextPrimary,
+                                color = if (availableUpdate != null) MuseColors.Accent else MuseColors.InkButtonBg,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Row(
@@ -167,7 +167,7 @@ fun SettingsPage(
                                     Icon(
                                         imageVector = Icons.Rounded.SystemUpdate,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = if (availableUpdate != null) MuseColors.InkOnAccent else MuseColors.InkOnInkButton,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
@@ -177,7 +177,7 @@ fun SettingsPage(
                                             else -> "  Cek Update"
                                         },
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
+                                        color = if (availableUpdate != null) MuseColors.InkOnAccent else MuseColors.InkOnInkButton,
                                         maxLines = 1
                                     )
                                 }
@@ -404,9 +404,9 @@ private fun SettingsToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
+                checkedThumbColor = MuseColors.InkOnAccent,
                 checkedTrackColor = MuseColors.Accent,
-                uncheckedThumbColor = Color.White,
+                uncheckedThumbColor = MuseColors.InkOnAccent,
                 uncheckedTrackColor = MuseColors.SurfaceMuted,
                 uncheckedBorderColor = Color.Transparent
             )
@@ -480,7 +480,7 @@ private fun ThemeModeRow(
                         Text(
                             text = mode.label,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = if (selected) Color.White else MuseColors.TextSecondary,
+                            color = if (selected) MuseColors.InkOnAccent else MuseColors.TextSecondary,
                             maxLines = 1
                         )
                     }

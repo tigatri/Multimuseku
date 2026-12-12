@@ -218,7 +218,7 @@ fun AddAccountSheet(
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MuseColors.Accent,
-                    contentColor = Color.White,
+                    contentColor = MuseColors.InkOnAccent,
                     disabledContainerColor = MuseColors.SurfaceMuted,
                     disabledContentColor = MuseColors.TextMuted
                 )

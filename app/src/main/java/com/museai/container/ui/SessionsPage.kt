@@ -192,7 +192,7 @@ fun SessionsPage(
                                 Text(
                                     text = "Buka",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White,
+                                    color = MuseColors.InkOnAccent,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                                 )
                             }

@@ -99,7 +99,17 @@ object MuseColors {
     val AccentSoft: Color get() = pick(Color(0xFFE8EFFC), Color(0xFF16283F))
     val AccentBorder: Color get() = pick(Color(0xFFC2DAFE), Color(0xFF2A4A73))
     val AccentText: Color get() = pick(Color(0xFF0B4FD6), Color(0xFF8FBEFF))
+    // ATURAN PASANGAN WARNA (jangan dilanggar lagi):
+    // - Latar Accent/StatusDanger/preset avatar (tetap gelap di kedua mode)
+    //   -> isi InkOnAccent/InkOnDanger (putih).
+    // - Latar InkButtonBg/TextPrimary (berbalik mengikuti mode)
+    //   -> isi InkOnInkButton. DILARANG Color.White tetap di atasnya:
+    //   di mode gelap latarnya terang sehingga putih tidak terbaca
+    //   (terjadi di chip filter v1.5.1 dan tombol Cek Update v1.8.0).
+    // - Latar permukaan tema (SurfaceWhite/SurfaceSoft/NavBarBg)
+    //   -> isi TextPrimary/TextSecondary/TextMuted/AccentText.
     val InkOnAccent = Color(0xFFFFFFFF)
+    val InkOnDanger = Color(0xFFFFFFFF)
 
     // Tombol/chip "tinta" terbalik: latar gelap di mode terang, latar
     // terang di mode gelap. Warna isinya WAJIB memakai InkOnInkButton,

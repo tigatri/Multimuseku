@@ -160,22 +160,14 @@ fun MonitorPage(
                                 modifier = Modifier.padding(bottom = 5.dp)
                             )
                             if (pingStatus != null) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = pingColor.copy(alpha = 0.14f),
+                                Text(
+                                    text = pingStatus,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = pingColor,
                                     modifier = Modifier.padding(bottom = 5.dp)
-                                ) {
-                                    Text(
-                                        text = pingStatus,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = pingColor,
-                                        modifier = Modifier.padding(
-                                            horizontal = 10.dp, vertical = 4.dp
-                                        )
-                                    )
-                                }
+                                )
                             }
                         }
 
@@ -408,13 +400,13 @@ fun MonitorPage(
                                                                 Icon(
                                                                     imageVector = Icons.Rounded.MarkChatUnread,
                                                                     contentDescription = "Pesan baru",
-                                                                    tint = Color.White,
+                                                                    tint = MuseColors.InkOnAccent,
                                                                     modifier = Modifier.size(11.dp)
                                                                 )
                                                                 Text(
                                                                     text = "${account.unreadCount}",
                                                                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                                                    color = Color.White
+                                                                    color = MuseColors.InkOnAccent
                                                                 )
                                                             }
                                                         }
@@ -567,13 +559,6 @@ private fun DotMetricColumn(
 @Composable
 private fun CapsuleBarChart(dailyActivity: List<DailyActivityPoint>) {
     val maxCount = dailyActivity.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1
-    val barPalette = listOf(
-        MuseColors.BarViolet,
-        MuseColors.BarBlue,
-        MuseColors.BarOlive,
-        MuseColors.BarOchre,
-        MuseColors.BarOrange
-    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -590,8 +575,8 @@ private fun CapsuleBarChart(dailyActivity: List<DailyActivityPoint>) {
             )
             val barColor = when {
                 point.count == 0 -> MuseColors.SurfaceMuted
-                isToday -> MuseColors.BarOrange
-                else -> barPalette[index % barPalette.size]
+                isToday -> MuseColors.Accent
+                else -> MuseColors.TextMuted.copy(alpha = 0.45f)
             }
 
             Column(
@@ -602,16 +587,14 @@ private fun CapsuleBarChart(dailyActivity: List<DailyActivityPoint>) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(80.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MuseColors.SurfaceSoft),
+                        .height(80.dp),
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight(animatedHeight)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
                             .background(barColor),
                         contentAlignment = Alignment.BottomCenter
                     ) {
@@ -621,7 +604,7 @@ private fun CapsuleBarChart(dailyActivity: List<DailyActivityPoint>) {
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = if (point.count > 0) Color.White else MuseColors.TextMuted,
+                            color = when { point.count == 0 -> MuseColors.TextMuted; isToday -> MuseColors.InkOnAccent; else -> MuseColors.TextPrimary },
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
                     }

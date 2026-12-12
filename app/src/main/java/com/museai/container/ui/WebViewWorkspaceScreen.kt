@@ -193,13 +193,13 @@ fun WebViewWorkspaceScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.MarkChatUnread,
                                         contentDescription = "$otherUnreadCount pesan baru di akun lain",
-                                        tint = androidx.compose.ui.graphics.Color.White,
+                                        tint = MuseColors.InkOnAccent,
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Text(
                                         text = "$otherUnreadCount",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = androidx.compose.ui.graphics.Color.White
+                                        color = MuseColors.InkOnAccent
                                     )
                                 }
                             }
@@ -263,13 +263,13 @@ fun WebViewWorkspaceScreen(
                                                 Icon(
                                                     imageVector = Icons.Rounded.MarkChatUnread,
                                                     contentDescription = "Pesan baru",
-                                                    tint = androidx.compose.ui.graphics.Color.White,
+                                                    tint = MuseColors.InkOnAccent,
                                                     modifier = Modifier.size(11.dp)
                                                 )
                                                 Text(
                                                     text = "${account.unreadCount}",
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = androidx.compose.ui.graphics.Color.White
+                                                    color = MuseColors.InkOnAccent
                                                 )
                                             }
                                         }
